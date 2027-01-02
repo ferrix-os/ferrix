@@ -40,7 +40,7 @@ from the Linux side's lease, read by `netd` from the DHCP server's answers (§5)
 
 **Today**: for each further Linux partition, `manager_transfers` makes an `Endpoint::pair`; one end
 goes into the partition's `BootPage.net_cores`, the other is pushed onto `netd_ends`, which
-`devmgr::start_detached` hands `devmgr` for `netd`; `netd` then opens the partition's ring on it with
+`devmgr::make_detached` hands `devmgr` for `netd`; `netd` then opens the partition's ring on it with
 `CORE_OPEN` (`open_partition`, M8 §2 "Wiring").
 
 **Proposed**, under `personality=user`, for each `ROLE_SERVICE` row with a `net` link:

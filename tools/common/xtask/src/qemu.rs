@@ -5666,8 +5666,10 @@ pub(crate) fn test_no_description(
     for want in [
         "partmgr  no description in the image: no safety partition",
         "partmgr  no description: no safety partition to start",
-        "devmgr   started",
+        "the drivers' manager: sbin/devmgr",
         "the machine's own partition, by default, no row names one: sbin/linuxd, frames 0",
+        "devmgr   its image's digest is ",
+        "devmgr   started",
         "linuxd   started",
     ] {
         if !lines.any(|line| line.contains(want)) {
@@ -5679,6 +5681,32 @@ pub(crate) fn test_no_description(
         }
     }
     println!("  {arch}: with no description the manager starts first and starts nothing");
+    Ok(())
+}
+
+/// A manager that asks for no `devmgr` the kernel can start: `line` is said, and the partition
+/// it asked for runs all the same.
+/// Verifies: `L.object.446`
+pub(crate) fn test_goes_on_without_devmgr(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+    line: &str,
+) -> Result<()> {
+    let watched = watch(arch, image, kernel, args, "linuxd   ended")?;
+    if matches!(watched.verdict, Verdict::Panicked) {
+        return Err(panicked(arch, &watched.log));
+    }
+    let at = |text: &str| watched.lines.iter().position(|line| line.contains(text));
+    let (said, started) = (at(line), at("linuxd   started at"));
+    if said.is_none() || started.is_none() || at("devmgr   started").is_some() {
+        return Err(Error::new(format!(
+            "{arch}: `{line}` was not said with the partition going on: {said:?}, {started:?}.\n  Serial output is in {}",
+            watched.log.display()
+        )));
+    }
+    println!("  {arch}: `{line}`, and the partition asked for runs");
     Ok(())
 }
 
@@ -6001,14 +6029,15 @@ pub(crate) fn test_partitions(
         }
     }
     // Nothing asked for runs before the seal, where the kernel has one.
-    let (sealed, first, further) = (
+    let (sealed, devmgr, first, further) = (
         at("retyped  sealed"),
+        at("devmgr   started: "),
         at("linuxd   started at"),
         at(&format!("{second} started at")),
     );
-    if sealed.is_some_and(|sealed| first < Some(sealed) || further < Some(sealed)) {
+    if sealed.is_some_and(|sealed| [devmgr, first, further].iter().any(|at| *at < Some(sealed))) {
         return Err(Error::new(format!(
-            "{arch}: a partition started before the seal: sealed {sealed:?}, started {first:?} and {further:?}.\n  Serial output is in {log}"
+            "{arch}: a partition started before the seal: sealed {sealed:?}, devmgr started {devmgr:?}, they {first:?} and {further:?}.\n  Serial output is in {log}"
         )));
     }
     let ended = at("partition 1 ended with");

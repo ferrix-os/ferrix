@@ -2411,7 +2411,9 @@ package FerrixItemRequirements {
         requirement <'H.DEV.12'> deviceAuthorityFromTheKernelDirectly : ItemHighLevel {
             attribute :>> statement = "Under personality=user, device authority and a safety partition's
                 authority shall pass from the kernel to their holders directly, and a
-                safety partition's device shall reach no other holder.";
+                safety partition's device shall reach no other holder. Who starts the drivers, and so is
+                given every device that is no safety partition's, the partition manager names, by a path in
+                the startup archive; what is held back is held back by device, whoever is named.";
             attribute :>> criterion = "test-first-processes: a described device goes to the manager and is
                 kept from devmgr; a description naming no node, or malformed, stops
                 the boot; L.object.322, 323.";
@@ -2419,11 +2421,12 @@ package FerrixItemRequirements {
         }
         requirement <'H.DEV.18'> partitionsOnTheManagersRequest : ItemHighLevel {
             attribute :>> statement = "Under personality=user the kernel shall make and start a partition
-                that is not a safety partition for the partition manager alone, from one
-                request, holding the request to its form and the machine's memory; it shall
-                start none it was not asked for, know none by name, and let nothing asked for
-                run before the memory is settled.";
-            attribute :>> criterion = "test-first-processes and test-partitions; L.object.438 to 444.";
+                that is not a safety partition, and the program that starts the drivers, for the
+                partition manager alone, from one request, holding the request to its form and the
+                machine's memory; it shall start none it was not asked for, know no program but the
+                manager by name (a build with its checks on, its region check's own, /sbin/restricted-check, besides), and let nothing asked for run before the memory is settled. The
+                drivers' program shall be sealed and measured, its K14 digest, which is over its length and its whole pages and is not the file's SHA-256, on its record and in a line.";
+            attribute :>> criterion = "test-first-processes and test-partitions; L.object.438 to 446.";
             attribute :>> parent = ("O.CAPABILITY", "ASR-3");
         }
         requirement <'H.DEV.13'> eachFirstProcessEndsSafely : ItemHighLevel {

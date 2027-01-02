@@ -409,6 +409,36 @@ fn forget_devmgr() {
     ANSWERED.wake_all();
 }
 
+/// Put `devmgr_end` in `process`'s table as its bootstrap handle, and start
+/// it with the handle's value.
+///
+/// Through what the personality registered ([`native::Processes`]): the ELF
+/// loader and the process it loads into are above the item. The kernel's end
+/// of the channel is published once devmgr's start is claimed and its task
+/// made, and before it runs. The task runs for the life of the machine;
+/// nothing here joins it.
+fn start_program(
+    process: &Arc<dyn Host>,
+    at: EntryPoint,
+    devmgr_end: Arc<Endpoint>,
+    kernel_end: &Arc<Endpoint>,
+) -> Result<(), &'static str> {
+    let processes = native::processes().ok_or("nothing is registered to start devmgr with")?;
+    let bootstrap = process
+        .core()
+        // FALLIBLE: the handle table's insert hands the object back.
+        .with_handles(|table| table.insert(Object::Channel(devmgr_end), Rights::CHANNEL))
+        .map_err(|_| "no room for devmgr's bootstrap handle")?;
+    let mut publish = || {
+        *CHANNEL.lock() = Some(Arc::clone(kernel_end));
+        Ok(u64::from(bootstrap.0))
+    };
+    (processes.start)(process, Some(at), &mut publish).map_err(|why| match why {
+        StartRefused::Claimed => "devmgr could not be claimed to start",
+        StartRefused::NoTask | StartRefused::Argument(_) => "devmgr could not be started",
+    })
+}
+
 /// What `devmgr` reported, for the boot log.
 #[derive(Debug, Clone, Copy)]
 pub struct Report {

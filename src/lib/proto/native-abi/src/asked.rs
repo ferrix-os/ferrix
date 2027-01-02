@@ -3,16 +3,18 @@
 //! alone, little-endian and of fixed width; no handle goes with either.
 //!
 //! ```text
-//! OPEN, kernel to manager:   0  "FXPO", version u32 = 1
+//! OPEN, kernel to manager:   0  "FXPO", version u32 = 2
 //!                            8  wall clock u64
 //!                           16  processors u32, device facts u32
 //!                           24  command line bytes u32, zero u32
 //!                           32  the reserved ports' table, `lift::RESERVED_BYTES`
 //!                          160  the command line, then the facts
-//! ASK, manager to kernel:    0  "FXPA", version u32 = 1, count u32, flags u32
+//! ASK, manager to kernel:    0  "FXPA", version u32 = 2, count u32, flags u32
 //!                           16  the file the archive begins behind, 64 bytes, NUL-padded;
 //!                               empty: all of it. There is one archive, for all of them
-//!                           80  count records of ASKED_BYTES, the first the machine's:
+//!                           80  `devmgr`'s image's path, 64 bytes, NUL-padded; empty: none.
+//!                               Whoever is named is given every device that is not held back
+//!                          144  count records of ASKED_BYTES, the first the machine's:
 //!                                 0  image's path in the archive, 64 bytes, NUL-padded
 //!                                64  frames u64, 0: the rest
 //!                                72  start page, 4096 bytes
@@ -32,15 +34,17 @@ pub const OPEN_MAGIC: u32 = u32::from_le_bytes(*b"FXPO");
 /// ASK's first word.
 pub const ASK_MAGIC: u32 = u32::from_le_bytes(*b"FXPA");
 /// The one version of both.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// Where OPEN's reserved ports are.
 pub const PORTS_AT: usize = 32;
 /// Where OPEN's command line starts.
 pub const LINE_AT: usize = PORTS_AT + RESERVED_BYTES;
 /// Bytes before ASK's records.
-pub const ASK_HEADER: usize = BEHIND_AT + PATH_BYTES;
+pub const ASK_HEADER: usize = DEVMGR_AT + PATH_BYTES;
 /// Where ASK names the file the archive begins behind.
 const BEHIND_AT: usize = 16;
+/// Where it names `devmgr`'s image.
+const DEVMGR_AT: usize = BEHIND_AT + PATH_BYTES;
 /// Bytes of a path.
 pub const PATH_BYTES: usize = 64;
 /// Bytes of a start page.
@@ -117,6 +121,8 @@ impl Numbers {
 pub struct Ask<'a> {
     /// The file the archive begins behind; empty for the whole of it.
     pub behind: &'a [u8],
+    /// The path of the image that starts the drivers and is given the devices; empty for none.
+    pub devmgr: &'a [u8],
     /// Whether its one partition lets the archive go ([`LETS_GO`]).
     pub lets_go: bool,
     /// The records, every one of them good.
@@ -173,12 +179,14 @@ fn word(bytes: &[u8], at: usize) -> Option<u32> {
     bytes_at(bytes, at).map(u32::from_le_bytes)
 }
 
-/// The path at `at`: what is before its first NUL, and nothing but NULs after that.
+/// The path at `at`: what is before its first NUL, and nothing but NULs after that. Of
+/// printable bytes alone: the kernel says it in lines of its own.
 fn path(record: &[u8], at: usize) -> Option<&[u8]> {
     let field = record.get(at..at + PATH_BYTES)?;
     let end = field.iter().position(|&byte| byte == 0)?;
     let (path, rest) = field.split_at_checked(end)?;
-    rest.iter().all(|&byte| byte == 0).then_some(path)
+    let good = path.iter().all(u8::is_ascii_graphic) && rest.iter().all(|&byte| byte == 0);
+    good.then_some(path)
 }
 
 /// A record, or `None` for one whose path is none.
@@ -206,6 +214,7 @@ pub fn parse(bytes: &[u8]) -> Option<Ask<'_>> {
     let good = |(index, bytes)| record(bytes).is_some_and(|it| index == 0 || it.frames != 0);
     (whole && records.iter().enumerate().all(good)).then_some(Ask {
         behind: path(bytes, BEHIND_AT)?,
+        devmgr: path(bytes, DEVMGR_AT)?,
         lets_go: flags == LETS_GO,
         records,
     })

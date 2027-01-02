@@ -22,9 +22,9 @@ use ferrix_native_abi::rights::Rights;
 use ferrix_native_abi::types::{CHANNEL_MAX_BYTES, CHANNEL_MAX_HANDLES};
 use ferrix_vma::VmaFlags;
 
-use crate::boot_authority::not_started;
+use crate::boot_authority::{Served, not_started};
 use crate::console::println;
-use crate::discovery::{devmgr::Detached, first_image};
+use crate::discovery::{devmgr, first_image};
 use crate::fallible;
 use crate::first_rows::{FURTHER, Held, Judge, LINUXD};
 use crate::mm;
@@ -45,19 +45,6 @@ use crate::user::vmo::Vmo;
 const IMAGE_BASE: u64 = SHARED_BASE + (1 << 40);
 /// Its start page, read only to it.
 const START_PAGE: u64 = SHARED_BASE + (3 << 40);
-
-/// The ends of the channels the kernel made for the partitions asked for, and what it read for
-/// them in the description.
-pub(crate) struct Given {
-    /// `devmgr`'s, for the partition whose end is the machine's.
-    pub(crate) devmgr: Option<Detached>,
-    /// The file server's, for the same.
-    pub(crate) files: Option<Arc<Endpoint>>,
-    /// What `netd` opens each further partition's rings on.
-    pub(crate) further: Vec<Arc<Endpoint>>,
-    /// Every port and range native service units declare (L.object.398).
-    pub(crate) ports: [u8; RESERVED_BYTES],
-}
 
 /// What a partition is called on the console: its image's name, and its number past the first.
 #[derive(Clone, Copy)]
@@ -97,17 +84,18 @@ pub(crate) fn run(
     view: &BootView<'_>,
     channel: &Endpoint,
     manager: u64,
-    given: Given,
+    served: Served,
     patience_nanos: u64,
 ) {
-    let request = request(view, channel, manager, &given.ports, patience_nanos);
+    let ports = served.reserved.unwrap_or([0; RESERVED_BYTES]);
+    let request = request(view, channel, manager, &ports, patience_nanos);
     let Some(ask) = asked::parse(&request) else {
         not_started("the manager's request for partitions is malformed");
     };
-    if ask.count() > 1 + given.further.len() {
+    if ask.count() > 1 + served.further.len() {
         not_started("the manager asks for more partitions than the description names");
     }
-    if let Err(why) = start_all(&ask, given) {
+    if let Err(why) = start_all(&ask, served) {
         not_started(why);
     }
 }
@@ -485,14 +473,20 @@ fn what_was_asked(status: Option<i32>) {
 /// Make every partition `ask` names, settle the memory, seal, and start them: nothing of them
 /// runs before the seal, and nothing is made for them after it. Then wait for the end of the
 /// machine's. An error is that one's; a further one that cannot be made is said and left out.
-fn start_all(ask: &Ask<'_>, given: Given) -> Result<(), &'static str> {
+fn start_all(ask: &Ask<'_>, served: Served) -> Result<(), &'static str> {
+    // `devmgr` before any of them: its jobs' promises are figures, and the machine's
+    // partition's may be the rest.
+    let ends = (served.netd_ends, served.netd_partition_ends);
+    let (devmgr, drivers) = devmgr::make_detached(ask.devmgr, served.block_cores, ends)
+        .inspect_err(|why| println!("  devmgr   did not start: {why}"))
+        .unwrap_or_default();
     let apart = ask.count() > 1;
     let mut records = ask.partitions().enumerate();
     let (_, machines) = records.next().ok_or("no partition asked for")?;
     let left_out = |name: Name<'_>, why: &&str| println!("  {name} did not start: {why}");
     // The others first: their promises are figures, and the machine's may be the rest.
     let mut others = [const { None }; asked::MOST];
-    for (slot, ((index, asked), end)) in others.iter_mut().zip(records.zip(given.further)) {
+    for (slot, ((index, asked), end)) in others.iter_mut().zip(records.zip(served.further)) {
         *slot = make(asked, index, apart)
             .map(|made| (made, end))
             .inspect_err(|why| left_out(Name(asked.image, index), why))
@@ -512,7 +506,7 @@ fn start_all(ask: &Ask<'_>, given: Given) -> Result<(), &'static str> {
         #[cfg(ferrix_kernel_memory = "retyped")]
         0 => the_rest(first.name, &first.job, archive.1)?,
         #[cfg(not(ferrix_kernel_memory = "retyped"))]
-        0 => the_rest(given.files.is_some(), archive.1),
+        0 => the_rest(served.files.is_some(), archive.1),
         figure => figure,
     };
     // The machine's own ends and its console.
@@ -526,14 +520,11 @@ fn start_all(ask: &Ask<'_>, given: Given) -> Result<(), &'static str> {
             )
         })
     };
-    let (messages, cores, net_cores) = given.devmgr.map_or((None, None, None), |it| {
-        (Some(it.messages), Some(it.cores), Some(it.net_cores))
-    });
     let numbers = Numbers {
-        devmgr: end(messages)?,
-        cores: end(cores)?,
-        net_cores: end(net_cores)?,
-        files: end(given.files)?,
+        devmgr: end(devmgr.messages)?,
+        cores: end(devmgr.cores)?,
+        net_cores: end(devmgr.net_cores)?,
+        files: end(served.files)?,
         console: give(&region, Object::Console, const { LINUXD.of(Held::Console) })?,
         ..Numbers::default()
     };
@@ -562,6 +553,9 @@ fn start_all(ask: &Ask<'_>, given: Given) -> Result<(), &'static str> {
     {
         mm::seal::note_payer(&first.job);
         crate::boot_authority::seal();
+    }
+    if let Some(drivers) = drivers {
+        drivers.start();
     }
     first.start()?;
     for other in others.iter().flatten() {

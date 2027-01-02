@@ -51,6 +51,11 @@ class = "isolated"
 why = "K14's grant list admits a driver to a needs_certified device; the TPM's node is kept from devmgr by the description's filter"
 
 [[file]]
+path = "sbin/devmgr"
+class = "isolated"
+why = "the image the manager names as devmgr (FIRST-PROCESS.md section 9.3): whoever is named is never given the TPM's node, which is held back by device"
+
+[[file]]
 path = "/sbin/devmgr"
 class = "isolated"
 why = "devmgr never holds the TPM's node nor a channel to tpmd or a holder"

@@ -7,9 +7,9 @@ to the kernel twice.
 
 | Caller | Callee and responsibility |
 | --- | --- |
-| boot_authority | Registers the CPIO reader. discovery/devmgr::start_detached reads the ordered manifest and files and builds sealed image VMOs; fingerprints of a kept set and the tables of what devmgr says are hybrid builds' (ledger 12913). |
+| boot_authority | Registers the CPIO reader. discovery/devmgr::make_detached reads the ordered manifest and files and builds sealed image VMOs; fingerprints of a kept set and the tables of what devmgr says are hybrid builds' (ledger 12913). |
 | write_devices | devices_given excludes manager-held and TPM nodes. The first-rows check, paired given/kept rights, image indices and channel handle limit constrain DEVICES. device::publish checks apertures and DEVICE_INFO describes a node. |
-| start_program and linuxd_start | Publish the bootstrap channel and pass detached endpoints to linuxd. watch_detached handles loss of the manager, driver job teardown and DMA quiescence. |
+| devmgr::Waiting::start and partition_start | Publish the bootstrap channel and pass detached endpoints to linuxd. watch_detached handles loss of the manager, driver job teardown and DMA quiescence. |
 | Native devmgr receive, plan_for and driver_for | Match hardware and launch drivers. report and announce_drivers publish bindings. serve, answer, quiesce, escalate and launch_due handle changes and recovery. |
 | lift/item/cores::serve_messages | Delivers REPORT, DIED and RESTARTED to lift/item/discovery/devmgr::record. linuxd keeps its own manifest and answers drivers_on, driver_of and bound_to. request uses cores::tell_devmgr for bind and unbind. |
 | init and main::check_devmgr in hybrid | init takes the sole Starter. start or devmgr_start uses start_in, report_then_listen and listen. The kernel handles requests and published notifications here. |

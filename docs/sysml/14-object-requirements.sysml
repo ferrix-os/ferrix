@@ -4387,8 +4387,8 @@ package FerrixObjectRequirements {
                 Control: the kernel's count planted as every end (each said a partition's): the
                 unit is served as no unit and the row FAILED (d11p-l1-ctl).";
             attribute :>> parent = "H.DEV.12";
-            attribute :>> unit = ("boot_authority::run", "boot_authority::push_unit_nets",
-                "discovery::devmgr::start_detached");
+            attribute :>> unit = ("boot_authority::push_unit_nets", "discovery::devmgr::say_further_ends",
+                "discovery::devmgr::make_detached");
         }
         requirement <'L.object.420'> theBootSetsTheCoresWallClock : ItemLowLevel {
             attribute :>> statement = "The boot shall set the core's wall clock from firmware's
@@ -4509,8 +4509,8 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("boot_authority::run", "boot_authority::as_it_was_built");
         }
         requirement <'L.object.438'> theManagerIsToldOfTheMachine : ItemLowLevel {
-            attribute :>> statement = "Once devmgr is started, or is known not to start, the kernel shall write the
-                manager one message: the wall clock, the processors, the reserved ports, the command
+            attribute :>> statement = "Once the manager has said READY, the kernel shall write it
+                one message: the wall clock, the processors, the reserved ports, the command
                 line, and the PCI functions the enumeration read, at most DEVICES_MOST, a count past
                 them said on the console. No handle and no address shall go with it.";
             attribute :>> criterion = "Host test what_the_kernel_says_first_reads_back: each field read back, and every
@@ -4525,7 +4525,8 @@ package FerrixObjectRequirements {
                 kernel's own record, without a handle, within the bound of its READY begun again. It
                 shall name one to four partitions in the form of ferrix_native_abi::asked, the first the
                 machine's, which alone may ask for the rest of the memory, and no more further ones
-                than the description has rows for. Anything else, and a message before L.object.438's,
+                than the description has rows for, and the path of devmgr's image or none; every path of printable
+                ASCII bytes other than the space, since the kernel says it in its own lines. Anything else, and a message before L.object.438's,
                 shall stop the boot with FX-0952. Nothing on that channel shall be read after it.";
             attribute :>> criterion = "Host tests a_request_reads_back_as_it_was_written and
                 a_request_that_is_not_whole_or_says_what_it_may_not_is_none; the fuzz target
@@ -4559,15 +4560,17 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("partition_start::give", "partition_start::start_all", "partition_start::Made::finish");
         }
         requirement <'L.object.442'> nothingAskedForRunsBeforeTheSeal : ItemLowLevel {
-            attribute :>> statement = "The kernel shall load every partition's image, hand the archive on, settle the
+            attribute :>> statement = "The kernel shall make devmgr whole first, its two jobs with their promises, its
+                images, its first message, its table, its process and its watch; then load every partition's
+                image, hand the archive on, settle the
                 memory, make every table, start page, process and watching task, then seal where
-                kernel_memory is retyped, and only then start the processes; nothing shall be made for
+                kernel_memory is retyped, and only then start the processes, devmgr's first; nothing shall be made for
                 them by this path after the seal.";
-            attribute :>> criterion = "test-partitions: under kernel_memory=retyped both start after the line that says
-                sealed, in every one of its boots. That nothing is made after it: by inspection of
-                partition_start::start_all.";
+            attribute :>> criterion = "test-partitions: under kernel_memory=retyped devmgr and both partitions start after
+                the line that says sealed, in every one of its boots; its control, devmgr started as it is
+                made, FIRED. That nothing is made after it: by inspection of partition_start::start_all.";
             attribute :>> parent = "H.DEV.18";
-            attribute :>> unit = "partition_start::start_all";
+            attribute :>> unit = ("partition_start::start_all", "discovery::devmgr::make_detached");
         }
         requirement <'L.object.443'> theFirstPartitionsEndIsTheMachines : ItemLowLevel {
             attribute :>> statement = "The end of the first partition asked for shall be the machine's: a restart, a
@@ -4610,6 +4613,18 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("ferrix_partition_desc::Description::parse",
                 "ferrix_partition_desc::Partition::is_a_machine", "boot_authority::manager_transfers",
                 "ferrix_kernel_partition_memory::Reservations::manager");
+        }
+        requirement <'L.object.446'> theMachineGoesOnWithoutDevmgr : ItemLowLevel {
+            attribute :>> statement = "Where the request names no image for devmgr, names one the startup archive lacks,
+                or one that cannot be made or started, the kernel shall say which in a line of its own and go
+                on with the partitions. One that cannot be started, which is after the seal, shall be ended, so
+                that the channels the machine's partition was given for it close and its watch says so.";
+            attribute :>> criterion = "test-first-processes: a manager that names none, one that names a file that is not
+                there and one that names a file that is no program, each with its line and the
+                partition going on. A start that fails: its control b3e-ctlfail, the start refused by plant,
+                FIRED with the line, the watch's line and the partition going on.";
+            attribute :>> parent = "H.DEV.18";
+            attribute :>> unit = ("discovery::devmgr::make_detached", "discovery::devmgr::Waiting::start");
         }
         requirement <'L.object.327'> aPartitionsEndKillsItsJob : ItemLowLevel {
             attribute :>> statement = "The end of the process of a partition the manager asked for shall kill what
@@ -4806,7 +4821,8 @@ package FerrixObjectRequirements {
         }
         requirement <'L.object.431'> anUnpromisedArenaLeavesTheFileServerItsShare : ItemLowLevel {
             attribute :>> statement = "Where kernel_memory is heap and a file server serves, linuxd's arena shall be seven
-                eighths of the frames free when it starts less what the manager and that server would be promised on the
+                eighths of the frames free before it, devmgr and every driver start, which take theirs from
+                the eighth that is left, less what the manager and that server would be promised on the
                 same machine under kernel_memory=retyped, but not less than the lesser of seven eighths of the free
                 frames and the need: the root, the frames no program's page takes, and 64 MiB; with no file server, seven eighths of the free frames.
                 In every profile the manager's first message shall say what it and its partitions' rows would be

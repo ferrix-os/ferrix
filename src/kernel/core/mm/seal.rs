@@ -63,7 +63,8 @@ pub fn note_payer(job: &Arc<Job>) {
 }
 
 /// From here on a request of the shared heap is refused, and a task with no job
-/// draws on `pool`. The first processes are made by now. The manager has said READY and devmgr has started, each drawing on its own promise or, before this, on the shared heap; `linuxd` has not run.
+/// draws on `pool`. The first processes are made by now. The manager has asked for what it asks for, drawing on its own promise
+/// or, before this, on the shared heap; nothing it asked for has run, `devmgr` among it.
 pub fn seal_after_boot(pool: Reservation) {
     POOL.store(pool, Ordering::Release);
     SEALED.store(true, Ordering::Release);

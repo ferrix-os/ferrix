@@ -214,6 +214,20 @@ fn without_a_description_or_an_answer(
         let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
         qemu::test_description_stops(arch, &image, kernel, args, why)?;
     }
+    // And for a `devmgr` the kernel cannot start: said, each in its own line, and the boot
+    // goes on (L.object.446).
+    for (program, line) in native::ASKS_DEVMGR {
+        let by = native::build_one(arch, args.release, &paths::target_dir(), &program)?;
+        let mut replaced = natives.to_vec();
+        let manager = replaced.iter_mut().find(|built| built.name == "partmgr");
+        manager
+            .ok_or_else(|| Error::new("no partmgr to replace"))?
+            .bytes
+            .clone_from(&by.bytes);
+        let initramfs = initramfs::build(None, &replaced, None, &[])?;
+        let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
+        qemu::test_goes_on_without_devmgr(arch, &image, kernel, args, line)?;
+    }
     // Each first process dying at its start (BA.8, L.object.326, 328), and a manager
     // that never says READY: another image under that process's name. The manager's
     // with a description and with none.

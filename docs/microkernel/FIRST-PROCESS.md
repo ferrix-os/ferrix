@@ -1,13 +1,13 @@
 # FIRST-PROCESS: the kernel starts the partition manager, and makes a partition when asked
 
-**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a is built, 3b may be on conditions, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
+**Status: 2027-01-01. Step 1 is built (ledger 12886); so is step 2a, the archive's memory (§3.5); step 2b is built in its fourth form (ledger 12900), and step 2c, the description's row for the machine's partition (§3.6); step 3 is designed in four parts (§9, ledger 12913): 3a and 3b are built, 3c not as proposed.** The customer, 2026-12-31, on `max` and `fast`:
 "why is the startup code of linuxd in the kernel [...] that does not make any sense"; to starting now instead of last,
 "yes"; on the first form: "ideally the manager or someone else should request it as they should know that we need such a
 partition from either compile time or run time config". It is `TINY-KERNEL.md` §3.9 and Cut 8 (D6, "yes" 2026-11-05).
 
 **Review (ledger 12881, on the second form, 0ad344961; internal, not independent verification, F-27): the direction OK;
 step 1 OK IF S1-S4; step 2 NOT YET, until FP.1-FP.14 are folded and looked at again; step 3 not judged.** This form folds
-them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898, 12903 and 12906 on its code, 12911 on step 2c's; the open points the
+them, §8 saying where. Every form since was looked at again: 12895 to 12900 on step 2's design, 12898, 12903 and 12906 on its code, 12911 on step 2c's, 12918 and 12925 on step 3a's and 3b's; the open points the
 review of step 1 added are in §7. Line figures not marked *measured* are estimates.
 
 ## 1. Today, and what is wrong with it
@@ -44,7 +44,7 @@ Two of them (Y1, a handle that keeps the archive's memory; Y3, memory the manage
 manager *holding* something of the partition's. This form gives it nothing to hold. What it gives up for that is said in
 §3.3.
 
-**The kernel knows of no partition until it is asked for one, and no image by name but the manager's and `devmgr`'s.** Which
+**The kernel knows of no partition until it is asked for one, and no image by name but the manager's** (and `devmgr`'s, until step 3b, §9.3). Which
 partitions there are, what runs in them, what they are told and how much memory they need is the manager's to know, from its
 description or its default (§3.4).
 
@@ -57,6 +57,8 @@ On the channel between the manager and the kernel, which exists:
 
 Then the kernel makes them all, settles the memory, seals, and starts them all. There is no answer: what could not be made is
 said on the console, and there is nothing left for the manager to do about it.
+
+(ASK is version 2 since step 3b, which put `devmgr`'s path at 80 and the partitions at 144.)
 
 | OPEN, at | | ASK, at | |
 |---:|---|---:|---|
@@ -247,7 +249,7 @@ use.
 | **2b** | **`linuxd` leaves:** §3.1's request, composed in `partmgr`; `linuxd_start.rs` goes, one way to make a partition comes | -142 in `max`, +11 in `user` and `fast`, *measured*; -150 to -250 was expected |
 | **2c** | **Built:** §3.6, the description's row for the machine's own partition | -2, *measured* |
 | **3a** | **Built, §9.2:** what only a kernel with a load does for `devmgr` leaves the `personality=user` files | -331 in `user` and `fast`, -334 in `max`, *measured*; -250 to -290 was expected |
-| **3b** | *Proposed, §9.3:* the manager asks for `devmgr` too | +10 to +50 |
+| **3b** | **Built, §9.3:** the manager asks for `devmgr` too | +14, *measured* |
 | **3c** | *Refused as proposed, §9.4:* the filter stays the kernel's; the rest of the description may leave, by a design of its own | -600 to -750 |
 | **Cut 7** | Not this document's: who composes DEVICES, `TINY-KERNEL.md` §3.6 | §3.6's |
 
@@ -328,8 +330,8 @@ fault of `devmgr`'s (A6 below). With `ferrix.devmgr=init` the kernel says that p
 
 ### 9.2 Step 3a, built: the bookkeeping goes where it is read
 
-The items of the first row moved, as they were, into `discovery/devmgr/hybrid.rs`, which a `personality=user` build does not compile. There `start_detached` takes
-what `read_set` read and hands its names to `write_devices` itself. No authority moved, no message changed, `devmgr` is sent the same bytes.
+The items of the first row moved, as they were, into `discovery/devmgr/hybrid.rs`, which a `personality=user` build does not compile. There the start (`start_detached` then,
+`make_detached` since step 3b) took what `read_set` read and handed its names to `write_devices` itself. No authority moved, no message changed, `devmgr` is sent the same bytes.
 
 * **K16.9** loses these tables because a `retyped` kernel has none of them any more: `hold_the_tables`, `TABLES_AT_SEAL`, the capacities, both checks and
   `seal::sealed`, which only they asked, are gone, and FX-0984 is withdrawn (A4). K16.9 stays open for the process table, the address waits
@@ -342,22 +344,29 @@ what `read_set` read and hands its names to `write_devices` itself. No authority
   end, and had it gone on waiting for more, the wait would have answered at once each time until the machine stopped.
 * `check_drivers_sealed` asks for a bound driver only where the kernel hears of one (A2, L.device.54).
 
-### 9.3 Step 3b: the manager asks for `devmgr`
+### 9.3 Step 3b, built: the manager asks for `devmgr`
 
-ASK (§3.1) becomes version 2: the 64 bytes at 16 stay, and a second path of 64 bytes follows, the drivers' manager's image; empty for none. The manager's
-default is `sbin/devmgr`. So the kernel's one program by name is the manager.
+ASK (§3.1) is version 2: at 80, before the partitions, which begin at 144, 64 bytes hold the path of the image that starts the
+drivers, NUL-padded; empty for none. The manager's default is `sbin/devmgr`, which it says. So the kernel's one program by name is the manager.
 
+* **What it is for is who decides, and the order.** Only the manager and what it started runs before the seal now. Before, `devmgr`, a
+  QM program, ran before the machine's partition had its promise, and could have promised the memory away.
 * **The kernel still makes everything of it:** the `drivers` job, DEVICES, the channels, its row, its watch. The manager gets no
   handle of it, as with a partition, and H.OBJ.22 stands for the same reason (§3.1).
-* **The order:** today `devmgr` starts before OPEN. It would be made after ASK with the partitions, its images sealed before the
-  seal, and started after the seal, before the machine's partition (L.object.442 then covers it).
-* **An image without `devmgr`** boots today with a line. It goes on doing so: a path that is not in the archive is said and left out, unlike
-  a partition's.
-* **Its end stays the kernel's to answer** (BA.8): the kernel made its process, so the watch and the quiesce need nobody's word. That
-  settles §4's open row: the manager does not ask for it.
-* **What it is worth:** who decides, and the order: then only the manager and what it started runs before the seal. Not lines.
+* **The name is authority (B1).** Whoever is named is given every device that is not held back, so the image is the archive's, sealed and measured, and its
+  digest is said in a line (K14's, not `sha256sum`'s). What is held back is held back by device, whoever is named (H.DEV.12).
+* **Made before the seal, started after it (B2):** `devmgr::make_detached` first of all, so that its two jobs have their promises before the rest is the machine's
+  partition's; `Waiting::start` after the seal, before the partitions (L.object.442).
+* **Without it the machine goes on (B3, B6, L.object.446):** none named, a file that is not in the archive, and one that cannot be made or started have a line each.
+  One that fails at its start, when `linuxd`'s page names its channels already, is ended, so that they close.
+* **Its end stays the kernel's to answer** (BA.8): turning DMA off does not wait for a word from ring 3.
 
-**Conditions (12913).** B1: whoever is named gets every device that is not held, so H.DEV.12 and H.DEV.18 say that the manager names it, and its image is from
+*Measured* (B4, B5; x86-64 KVM, `max`, 64a791f0a against this; development builds that print each job's draw): the least image starts in 16 MiB and is
+refused at 15, a disk root in 72 and at 64, as before. `devmgr` draws 42 of the 64 frames promised it at 16 MiB and 45 of 64 at 72, its drivers 5 of 128 and 197 of
+219, the same before and after. From READY, six boots each with two processors and 512 MiB, the medians: `linuxd` starts after 240 ms (before, 235), the
+drivers are up after 345 (275), `multi-user.target` after 394 (310); a build's boots spread by about 150 ms.
+
+**The conditions as they were (12913).** B1: whoever is named gets every device that is not held, so H.DEV.12 and H.DEV.18 say that the manager names it, and its image is from
 the archive, sealed, measured and its digest said; the filter and the TPM rule stay by device, whatever is named. B2: everything is made before the seal and only
 the start comes after: both jobs and their promises before `the_rest`, the images before `hand_on`, DEVICES, the bootstrap handle and the watch's
 task before the seal; L.object.438 and 442 rewritten. B3: a start that fails after the seal ends the process, so that its channels close, and the boot goes on; a

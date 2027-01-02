@@ -71,7 +71,7 @@ pub(crate) use hybrid::{
     ANSWERED, PENDING, REQUEST_PATIENCE_NANOS, devmgr_start, note_driver, report_request, starter,
 };
 #[cfg(not(ferrix_shape = "micro"))]
-use hybrid::{BINDINGS, BY_INIT, CHANNEL, fingerprint};
+use hybrid::{BINDINGS, BY_INIT, fingerprint};
 #[cfg(not(ferrix_shape = "micro"))]
 pub use hybrid::{
     Bus, Report, bound_to, driver_ending, driver_of, drivers_on, location_of, published, request,
@@ -87,7 +87,6 @@ pub(crate) fn devmgr_start(caller: &dyn Host, registers: &[u64; 6]) -> Result<us
     Err(status::NOT_SUPPORTED)
 }
 
-const PROGRAM: &[u8] = Catalog::PROGRAM;
 const DRIVERS: &[u8] = Catalog::DIRECTORY;
 
 /// What `devmgr` is listed as.
@@ -159,41 +158,59 @@ pub fn has_reader() -> bool {
     READ_FILE.get().is_some()
 }
 
-/// What `linuxd` is handed of `devmgr` (`docs/microkernel/BOOT-AUTHORITY.md`).
+/// What `linuxd` is handed of `devmgr` (`docs/microkernel/BOOT-AUTHORITY.md`);
+/// nothing where there is none.
 #[cfg(ferrix_personality = "user")]
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Detached {
     /// What was the kernel's end: REPORT, PUBLISHED, BIND and the rest.
-    pub(crate) messages: Arc<Endpoint>,
+    pub(crate) messages: Option<Arc<Endpoint>>,
     /// The device cores' end.
-    pub(crate) cores: Arc<Endpoint>,
+    pub(crate) cores: Option<Arc<Endpoint>>,
     /// The other end of what `netd` opens a partition's rings on.
-    pub(crate) net_cores: Arc<Endpoint>,
+    pub(crate) net_cores: Option<Arc<Endpoint>>,
 }
 
-/// Start `devmgr` for a kernel with no load in it: DEVICES written, its task
-/// running, and the two channels above given to whoever serves the cores. The
-/// kernel waits for no REPORT and hears nothing further: the message and the
-/// core a driver's start waits on are `linuxd`'s now. `Ok(None)` when the image
-/// has no `/sbin/devmgr`.
-///
-/// # Errors
-///
-/// What did not happen, as a sentence.
+/// A `devmgr` made whole that has not run: what is left is its start, after the seal
+/// (L.object.442).
 #[cfg(ferrix_personality = "user")]
-pub(crate) fn start_detached(
-    block_cores: Option<Arc<Endpoint>>,
-    (further_net_cores, said): (Vec<Arc<Endpoint>>, [u8; 8]),
-) -> Result<Option<Detached>, &'static str> {
-    let Some(files) = read_set()? else {
-        return Ok(None);
-    };
-    let (messages, devmgr_end) = Endpoint::pair().map_err(|_| "no memory for devmgr's channel")?;
-    let (cores, devmgr_cores) = Endpoint::pair().map_err(|_| "no memory for the cores' channel")?;
-    let job = devmgr_job()?;
-    let (net_cores, netd_cores) = Endpoint::pair().map_err(|_| "no memory for netd's channel")?;
-    // `netd`'s first read on this channel: the further partitions' ends, by this
-    // channel so that `devmgr` carries one handle; then units', `said` how many are (F-147).
+pub(crate) struct Waiting {
+    process: Arc<dyn Host>,
+    at: EntryPoint,
+    /// Its bootstrap channel's number in its own table, what it is started with.
+    bootstrap: u64,
+}
+
+#[cfg(ferrix_personality = "user")]
+impl Waiting {
+    /// Start it. One that cannot be started is ended, so that the ends `linuxd` was given
+    /// close and its watch says so, and the boot goes on.
+    pub(crate) fn start(&self) {
+        let bootstrap = self.bootstrap;
+        let started = native::processes().is_some_and(|processes| {
+            (processes.start)(&self.process, Some(self.at), &mut || Ok(bootstrap)).is_ok()
+        });
+        if started {
+            crate::console::println!("  devmgr   started: its channels go to linuxd");
+        } else {
+            crate::console::println!("  devmgr   did not start: no task for it");
+            self.process.kill(job::KILLED_STATUS);
+        }
+    }
+}
+
+/// `netd`'s first message on the channel it opens a partition's rings on: its further ends, by
+/// this channel so that `devmgr` carries one handle, and the kernel's word how many of them,
+/// from the first, are partitions' cores, the rest units' (F-147). A count past the most
+/// cannot be, the ends being held to it; were it, the zero word that stood for it would make
+/// devmgr keep none.
+#[cfg(ferrix_personality = "user")]
+fn say_further_ends(
+    net_cores: &Endpoint,
+    (further_net_cores, partitions): (Vec<Arc<Endpoint>>, usize),
+) -> Result<(), &'static str> {
+    let partitions = partitions.min(further_net_cores.len());
+    let said = ferrix_native_abi::declared::further_ends(partitions).unwrap_or_default();
     let mut more = Vec::new();
     fallible::try_reserve(&mut more, further_net_cores.len()).map_err(|_| "no memory")?;
     let count = further_net_cores.len();
@@ -210,7 +227,38 @@ pub(crate) fn start_detached(
             count,
             || Ok::<_, Infallible>(more),
         )
-        .map_err(|_| "netd's partitions could not be said")?;
+        .map_err(|_| "netd's partitions could not be said")
+}
+
+/// Make `devmgr`, whose image is the archive's at `program`, for a kernel with no load in
+/// it: its jobs with their promises, DEVICES written, its watch and its process, and the two
+/// channels above for whoever serves the cores. The kernel waits for no REPORT and hears
+/// nothing further: the message and the core a driver's start waits on are `linuxd`'s.
+/// None of it, said in a line, where none is named or the archive has no such file.
+///
+/// # Errors
+///
+/// What did not happen, as a sentence.
+#[cfg(ferrix_personality = "user")]
+pub(crate) fn make_detached(
+    program: &[u8],
+    block_cores: Option<Arc<Endpoint>>,
+    netd_ends: (Vec<Arc<Endpoint>>, usize),
+) -> Result<(Detached, Option<Waiting>), &'static str> {
+    let path = core::str::from_utf8(program).unwrap_or("?");
+    if program.is_empty() {
+        crate::console::println!("  devmgr   not asked for: no driver is started");
+        return Ok((Detached::default(), None));
+    }
+    let Some(files) = read_set(program)? else {
+        crate::console::println!("  devmgr   not started: the image carries no {path}");
+        return Ok((Detached::default(), None));
+    };
+    let (messages, devmgr_end) = Endpoint::pair().map_err(|_| "no memory for devmgr's channel")?;
+    let (cores, devmgr_cores) = Endpoint::pair().map_err(|_| "no memory for the cores' channel")?;
+    let job = devmgr_job()?;
+    let (net_cores, netd_cores) = Endpoint::pair().map_err(|_| "no memory for netd's channel")?;
+    say_further_ends(&net_cores, netd_ends)?;
     let _ = write_devices(
         &messages,
         fallible::try_to_vec(&files.images).map_err(|_| "no memory for the drivers' images")?,
@@ -221,20 +269,32 @@ pub(crate) fn start_detached(
         &files.names,
     )?;
     let (process, at) = load(&files.image)?;
+    crate::console::println!("  devmgr   {path} is loaded and given the devices");
     // Not a start refused but the boot's stop: the row says so (ledger 6564 Y.3).
     crate::boot_authority::must_be_measured(&process.core().job());
     crate::boot_authority::must_be_measured(&job);
     if !process.core().own_space().is_measured() {
         crate::boot_authority::not_started("devmgr's space is not measured");
     }
-    // Before the start, so that no death is missed (BA.8).
+    let bootstrap = process
+        .core()
+        // FALLIBLE: the handle table's insert hands the object back.
+        .with_handles(|table| table.insert(Object::Channel(devmgr_end), Rights::CHANNEL))
+        .map_err(|_| "no room for devmgr's bootstrap handle")?;
+    // Last, so that it watches none but what is whole, and before the start, so that no
+    // death is missed (BA.8).
     watch_detached(Arc::clone(&process), job)?;
-    start_program(&process, at, devmgr_end)?;
-    Ok(Some(Detached {
-        messages,
-        cores,
-        net_cores,
-    }))
+    let ends = Detached {
+        messages: Some(messages),
+        cores: Some(cores),
+        net_cores: Some(net_cores),
+    };
+    let waiting = Waiting {
+        process,
+        at,
+        bootstrap: u64::from(bootstrap.0),
+    };
+    Ok((ends, Some(waiting)))
 }
 
 /// `devmgr`'s death under `personality=user` (`docs/microkernel/BOOT-AUTHORITY.md` Â§4,
@@ -298,9 +358,13 @@ struct Set {
 /// Read `devmgr`, the manifest and every driver it names, through the registered
 /// reader: the whole set or nothing. A kernel that may start `devmgr` again keeps what
 /// its first start read (`hybrid::read_files`), so only once every file of it was read.
-fn read_set() -> Result<Option<Arc<Set>>, &'static str> {
+fn read_set(
+    #[cfg(ferrix_shape = "micro")] program: &[u8],
+) -> Result<Option<Arc<Set>>, &'static str> {
+    #[cfg(not(ferrix_shape = "micro"))]
+    let program = Catalog::PROGRAM;
     let read = READ_FILE.get().copied().unwrap_or(no_files);
-    let Ok(image) = read(PROGRAM) else {
+    let Ok(image) = read(program) else {
         return Ok(None);
     };
     let names = manifest(read)?;
@@ -537,6 +601,12 @@ fn load(image: &[u8]) -> Result<(Arc<dyn Host>, EntryPoint), &'static str> {
     let process = (processes.make)(None, NAME).map_err(|_| "no memory for devmgr's process")?;
     #[cfg(ferrix_personality = "user")]
     let loaded = vmo_of(image).and_then(|sealed| {
+        let digest = sealed.digest().unwrap_or_default();
+        let [high, low] = [0, 16].map(|at| {
+            let half = digest.get(at..).and_then(|half| half.first_chunk());
+            half.map_or(0, |half| u128::from_be_bytes(*half))
+        });
+        crate::console::println!("  devmgr   its image's digest is {high:032x}{low:032x}");
         crate::boot_authority::load_sealed(process.core().own_space(), &sealed, image.len())
     });
     #[cfg(not(ferrix_personality = "user"))]
@@ -549,39 +619,6 @@ fn load(image: &[u8]) -> Result<(Arc<dyn Host>, EntryPoint), &'static str> {
             Err(why)
         }
     }
-}
-
-/// Put `devmgr_end` in `process`'s table as its bootstrap handle, and start
-/// it with the handle's value.
-///
-/// Through what the personality registered ([`native::Processes`]): the ELF
-/// loader and the process it loads into are above the item. The kernel's end
-/// of the channel is published once devmgr's start is claimed and its task
-/// made, and before it runs. The task runs for the life of the machine;
-/// nothing here joins it.
-fn start_program(
-    process: &Arc<dyn Host>,
-    at: EntryPoint,
-    devmgr_end: Arc<Endpoint>,
-    #[cfg(not(ferrix_shape = "micro"))] kernel_end: &Arc<Endpoint>,
-) -> Result<(), &'static str> {
-    let processes = native::processes().ok_or("nothing is registered to start devmgr with")?;
-    let bootstrap = process
-        .core()
-        // FALLIBLE: the handle table's insert hands the object back.
-        .with_handles(|table| table.insert(Object::Channel(devmgr_end), Rights::CHANNEL))
-        .map_err(|_| "no room for devmgr's bootstrap handle")?;
-    let mut publish = || {
-        #[cfg(not(ferrix_shape = "micro"))]
-        {
-            *CHANNEL.lock() = Some(Arc::clone(kernel_end));
-        }
-        Ok(u64::from(bootstrap.0))
-    };
-    (processes.start)(process, Some(at), &mut publish).map_err(|why| match why {
-        StartRefused::Claimed => "devmgr could not be claimed to start",
-        StartRefused::NoTask | StartRefused::Argument(_) => "devmgr could not be started",
-    })
 }
 
 /// The command-line option that has pid 1 start `devmgr` (`docs/INIT.md`

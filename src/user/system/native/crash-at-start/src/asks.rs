@@ -3,7 +3,9 @@
 //! the manager's place, so that the kernel's stop is seen. Which of them this is, its name
 //! says: `asks-nothing` never asks, `asks-early` does before it was told of the machine,
 //! `asks-badly` sends what is no request, and `asks-for-more` a good one for a partition no
-//! description names.
+//! description names. Three more ask for one partition as they may, and for `devmgr` as
+//! the kernel goes on without it: `asks-no-devmgr` names none, `asks-absent-devmgr` a file the
+//! archive lacks, and `asks-bad-devmgr` one that is no program.
 
 #![no_std]
 #![no_main]
@@ -29,7 +31,13 @@ fn request(count: usize) -> Option<&'static [u8]> {
     // SAFETY: this is the process's one thread, it comes here once, and nothing else names
     // the static.
     let ask = unsafe { &mut *place };
-    let length = header(ask, count, b"", false)?;
+    let devmgr: &[u8] = match env!("CARGO_BIN_NAME") {
+        "asks-no-devmgr" => b"",
+        "asks-absent-devmgr" => b"sbin/nobody",
+        "asks-bad-devmgr" => b"sbin/.native-end",
+        _ => b"sbin/devmgr",
+    };
+    let length = header(ask, count, (b"", devmgr), false)?;
     for index in 0..count {
         let asked = Asked {
             image: b"sbin/linuxd",
@@ -58,7 +66,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
         "asks-early" => request(1).is_some_and(|ask| channel.write(ask).is_ok()),
         "asks-badly" => told() && channel.write(b"FXPA").is_ok(),
         "asks-for-more" => told() && request(2).is_some_and(|ask| channel.write(ask).is_ok()),
-        _ => true,
+        "asks-nothing" => true,
+        _ => told() && request(1).is_some_and(|ask| channel.write(ask).is_ok()),
     };
     let Ok(nothing_comes) = port::create(Kernel) else {
         return 3;

@@ -682,7 +682,7 @@
     {
       "landing": "devmgr's bookkeeping out of the personality=user kernels (FIRST-PROCESS step 3a; consultant ledger 12913 A3)",
       "architectures": ["x86_64", "aarch64", "armv7a"],
-      "dropped": "14 anchors dropped as unmeasured: discovery/devmgr.rs, `fn read_option`, `fn read_set`, `fn start_program` and, on x86_64 and armv7a, `fn write_devices`, each of whose text gained a cfg. What moved to discovery/devmgr/hybrid.rs carried whole.",
+      "dropped": "14 anchors dropped as unmeasured: discovery/devmgr.rs, `fn read_option`, `fn read_set`, `fn start_program` and, on x86_64 and armv7a, `fn write_devices`, each of whose text gained a cfg. What moved to discovery/devmgr/hybrid.rs carried whole. Since step 3b (ledger 12925) `fn start_program` is in discovery/devmgr/hybrid.rs, as it was before 3a but for its place, and `fn read_set` takes the program's path in a personality=user kernel.",
       "what": "Those four functions, whose bodies in present and desktop are the base's; and the argument for `fn read_set` +3 (an image with no /sbin/devmgr), which stands and is to be entered again with them."
     }
   ]

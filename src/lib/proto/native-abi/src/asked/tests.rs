@@ -29,7 +29,7 @@ fn further<'a>() -> Asked<'a> {
 fn ask(behind: &[u8], lets_go: bool, all: &[Asked<'_>]) -> Vec<u8> {
     let mut out = vec![0xff; ASK_HEADER + all.len() * ASKED_BYTES];
     assert_eq!(
-        header(&mut out, all.len(), behind, lets_go),
+        header(&mut out, all.len(), (behind, b"sbin/devmgr"), lets_go),
         Some(out.len())
     );
     for (index, asked) in all.iter().enumerate() {
@@ -47,8 +47,8 @@ fn a_request_reads_back_as_it_was_written() {
         let bytes = ask(b"sbin/.native-end", count == 1, &all);
         let read = parse(&bytes).expect("it is one");
         assert_eq!(
-            (read.behind, read.lets_go),
-            (&b"sbin/.native-end"[..], count == 1)
+            (read.behind, read.devmgr, read.lets_go),
+            (&b"sbin/.native-end"[..], &b"sbin/devmgr"[..], count == 1)
         );
         assert_eq!(read.partitions().collect::<Vec<_>>(), all);
     }
@@ -57,6 +57,10 @@ fn a_request_reads_back_as_it_was_written() {
     let read = parse(&bytes).expect("it is one");
     assert_eq!((read.behind, read.lets_go), (&b""[..], false));
     assert_eq!(read.partitions().collect::<Vec<_>>(), [further()]);
+    // And no `devmgr`.
+    let mut bytes = bytes;
+    bytes[DEVMGR_AT..DEVMGR_AT + PATH_BYTES].fill(0);
+    assert_eq!(parse(&bytes).expect("it is one").devmgr, b"");
 }
 
 /// Verifies: L.object.439
@@ -78,14 +82,19 @@ fn a_request_that_is_not_whole_or_says_what_it_may_not_is_none() {
     let second = ASK_HEADER + ASKED_BYTES;
     for (at, byte, what) in [
         (0, b'x', "the magic"),
-        (4, 2, "the version"),
+        (4, 1, "the version"),
         (8, 0, "no partition"),
         (8, 1, "fewer than there are"),
         (8, 5, "too many"),
         (12, LETS_GO as u8, "an archive let go that two hold"),
         (12, 2, "an unknown flag"),
         (BEHIND_AT + 40, b'x', "a byte behind a path's end"),
+        (DEVMGR_AT + 40, b'x', "a byte behind devmgr's path's end"),
         (ASK_HEADER, 0, "an empty path with bytes behind it"),
+        (BEHIND_AT, b'\n', "a line's end in a path"),
+        (DEVMGR_AT + 2, 0x1b, "an escape in devmgr's path"),
+        (ASK_HEADER + 2, b' ', "a space in an image's path"),
+        (second + 2, 0xc3, "a byte past ASCII in an image's path"),
         (ASK_HEADER + 40, b'x', "a byte behind an image's path's end"),
         (
             second + PATH_BYTES + 1,
@@ -96,7 +105,12 @@ fn a_request_that_is_not_whole_or_says_what_it_may_not_is_none() {
         assert!(!with(at, byte), "{what}");
     }
     // No NUL in a path's field: its end is not known. Nor is no image one.
-    for (at, byte) in [(BEHIND_AT, b'x'), (ASK_HEADER, b'x'), (second, 0)] {
+    for (at, byte) in [
+        (BEHIND_AT, b'x'),
+        (DEVMGR_AT, b'x'),
+        (ASK_HEADER, b'x'),
+        (second, 0),
+    ] {
         let mut bad = good.clone();
         bad[at..at + PATH_BYTES].fill(byte);
         assert_eq!(parse(&bad), None);
@@ -175,6 +189,7 @@ fn a_path_past_its_field_is_not_written() {
         ..first()
     };
     assert_eq!(record(&mut out, 0, &bad), None);
-    assert_eq!(header(&mut out, 1, &long, false), None);
+    assert_eq!(header(&mut out, 1, (&long, b""), false), None);
+    assert_eq!(header(&mut out, 1, (b"", &long), false), None);
     assert_eq!(record(&mut out, 1, &first()), None, "no room for a second");
 }

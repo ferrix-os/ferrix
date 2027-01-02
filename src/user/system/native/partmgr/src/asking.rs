@@ -24,6 +24,9 @@ use crate::{Step, say, text};
 
 /// The machine's own partition where no row names it: Linux, and all the memory that is left.
 const LINUX: &[u8] = b"sbin/linuxd";
+/// Who starts the drivers and is given every device that is no safety partition's. An image
+/// without it has no drivers, which the kernel says.
+const DEVMGR: &[u8] = b"sbin/devmgr";
 /// The file the image's builder puts behind the programs Linux starts none of: a root kept in
 /// memory is made of what follows it, and holds none of them twice.
 const NATIVE_END: &[u8] = b"sbin/.native-end";
@@ -126,7 +129,8 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
     // beside it, that one goes on holding it.
     let in_memory = option(said.line, b"ferrix.root") == Some(b"tmpfs");
     let behind = if in_memory { NATIVE_END } else { &[] };
-    let length = header(ask, count, behind, in_memory && count == 1).ok_or(Step::Ask)?;
+    let length = header(ask, count, (behind, DEVMGR), in_memory && count == 1).ok_or(Step::Ask)?;
+    say(format_args!("the drivers' manager: {}", text(DEVMGR)));
     let row = description
         .partitions()
         .find(|partition| partition.role() == ROLE_MACHINE);

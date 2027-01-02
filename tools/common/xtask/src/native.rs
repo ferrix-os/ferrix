@@ -303,13 +303,6 @@ pub(crate) const SILENT_AT_START: Program = Program {
 
 /// Partition managers that ask for partitions as they may not, and what the kernel stops with.
 pub(crate) const ASKS: [(Program, &str); 4] = {
-    const fn asks(binary: &'static str) -> Program {
-        Program {
-            package: "ferrix-crash-at-start",
-            binary,
-            directory: DRIVERS,
-        }
-    }
     [
         (
             asks("asks-nothing"),
@@ -329,6 +322,28 @@ pub(crate) const ASKS: [(Program, &str); 4] = {
         ),
     ]
 };
+
+/// A manager that asks as `binary`'s name says (`crash-at-start/src/asks.rs`).
+const fn asks(binary: &'static str) -> Program {
+    Program {
+        package: "ferrix-crash-at-start",
+        binary,
+        directory: DRIVERS,
+    }
+}
+
+/// The managers that ask for no `devmgr` the kernel can start, and the line it goes on with.
+pub(crate) const ASKS_DEVMGR: [(Program, &str); 3] = [
+    (
+        asks("asks-no-devmgr"),
+        "devmgr   not asked for: no driver is started",
+    ),
+    (
+        asks("asks-absent-devmgr"),
+        "devmgr   not started: the image carries no sbin/nobody",
+    ),
+    (asks("asks-bad-devmgr"), "devmgr   did not start: "),
+];
 
 /// The filesystem server (`docs/microkernel/BTRFSD.md`), in an `fs=server` image alone.
 pub(crate) const BTRFSD: Program = Program {

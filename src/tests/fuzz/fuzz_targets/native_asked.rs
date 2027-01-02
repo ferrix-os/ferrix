@@ -24,7 +24,8 @@ fn hold(bytes: &[u8]) {
     assert!((1..=MOST).contains(&count));
     assert!(!ask.lets_go || count == 1);
     let mut again = vec![0; bytes.len()];
-    assert_eq!(header(&mut again, count, ask.behind, ask.lets_go), Some(bytes.len()));
+    let paths = (ask.behind, ask.devmgr);
+    assert_eq!(header(&mut again, count, paths, ask.lets_go), Some(bytes.len()));
     for (index, asked) in ask.partitions().enumerate() {
         assert!(!asked.image.is_empty());
         assert!(index == 0 || asked.frames != 0);
@@ -42,7 +43,8 @@ fuzz_target!(|bytes: &[u8]| {
     let count = usize::from(how % 4) + 1;
     let behind: &[u8] = if how & 4 == 0 { b"" } else { b"sbin/.native-end" };
     let mut good = vec![0; ASK_HEADER + count * ASKED_BYTES];
-    let _ = header(&mut good, count, behind, count == 1 && how & 8 != 0);
+    let devmgr: &[u8] = if how & 16 == 0 { b"sbin/devmgr" } else { b"" };
+    let _ = header(&mut good, count, (behind, devmgr), count == 1 && how & 8 != 0);
     for index in 0..count {
         let asked = Asked {
             image: b"sbin/linuxd",

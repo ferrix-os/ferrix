@@ -1,9 +1,9 @@
 # Boot authority: who the kernel starts, and with what
 
 `docs/MICROKERNEL.md` §5, §6.3 and §8's M5: under `personality=user` the kernel starts
-two programs from the initramfs by name, the **partition manager** and **devmgr**, and whatever
-partitions the manager then asks for, **`linuxd`**'s the first (since 2027-01-01, `FIRST-PROCESS.md` §3;
-before, it started `linuxd` by name too), each with exactly the handles of §5's table, so that a safety partition's authority never
+one program from the initramfs by name, the **partition manager**, and whatever
+the manager then asks for: **devmgr** (since 2027-01-02, `FIRST-PROCESS.md` §9.3) and the partitions, **`linuxd`**'s the
+first (since 2027-01-01, §3; before, it started both by name), each with exactly the handles of §5's table, so that a safety partition's authority never
 passes through init, `linuxd` or devmgr, and device authority never through init or `linuxd`.
 Ids from mk-authority's block: L.object.320-328. Native calls 0x10C3-0x10C5. Panic codes
 FX-0952-0954. Everything here is `#[cfg(ferrix_personality = "user")]`, not `ferrix_load_built = "none"`, which `personality=none`
@@ -31,7 +31,7 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
 
 1. **Read the archive.** The initramfs as the loader delivered it (`A.FIRMWARE`, V-12), through
    `ferrix-cpio`'s read-only walk (already fuzzed; no VFS), stated bounds. `/sbin/partmgr`,
-   `/sbin/devmgr`, the image of each partition asked for, `/lib/drivers/MANIFEST` and each driver it names,
+   the image of `devmgr` and of each partition asked for, `/lib/drivers/MANIFEST` and each driver it names,
    `etc/ferrix/partitions`, `.ferrix/certified`, `.ferrix/init/{program,script,commands}`.
 2. **Seal.** Each image and the description into an anonymous VMO, sealed by `Vmo::seal` (K14).
    Over `SEAL_MAX_PAGES` fails the build (xtask) long before here; here it stops the boot.
@@ -39,15 +39,18 @@ and `init::run` under this cfg (`boot_authority::start`, item ring):
    `partitions`, `drivers`, `linux`. Their reservations (K12) come from the description for the
    first, and the rest of memory is the others' limit as today.
 4. **Start the partition manager first**, and wait for its one READY message (bounded, as devmgr's
-   REPORT), so a safety partition's devices are claimed before devmgr hears of anything. On every boot
+   REPORT), so a safety partition's devices are claimed before there is a devmgr. On every boot
    (2026-12-31, `FIRST-PROCESS.md` §5, step 1): with no description the kernel says so in the first
    message, the manager has two handles and starts nothing; an image with no `/sbin/partmgr` stops.
-5. **Start devmgr**, DEVICES carrying every node **except** the ones §2 hands to the manager, plus the debug log's
+5. **Tell the manager of the machine and take its one request** (`partition_start.rs`, `FIRST-PROCESS.md` §3.1, L.object.438,
+   439): `devmgr`'s image and the partitions. Whoever is named as `devmgr` is given every device but those of §2, so the name is authority: it is
+   the manager's to say, and the image is the archive's, sealed, measured, and its digest said (K14's, `check-partitions.py`'s `sha256-k14`: over the
+   length and the whole pages, so `sha256sum` of the file is another).
+6. **Make them, seal, and start them** (L.object.440-446), with the handles of §3. `devmgr` is made first, its jobs' promises before the rest of
+   memory is the machine's partition's: DEVICES carries every node **except** the ones §2 hands to the manager, plus the debug log's
    handle and the cores' channel. The kernel waits for no REPORT: its old end goes to `linuxd`, and the device cores'
-   channel with it (*Retired calls*: `CORE_OPEN`, `ferrix-devmgr-proto`). The watch on it is registered before the start.
-6. **Tell the manager of the machine, take its one request, and make and start the partitions it asks for**
-   (`partition_start.rs`, `FIRST-PROCESS.md` §3.1, L.object.438-444), with the handles of §3. The first is the
-   machine's own and runs `linuxd`, whose first program is init.
+   channel with it (*Retired calls*: `CORE_OPEN`, `ferrix-devmgr-proto`). The watch on it is registered before the start. After the seal
+   `devmgr` starts, then the partitions, the first the machine's own, which runs `linuxd`, whose first program is init.
 7. **The kernel's watch**: §4.
 
 A failure at 1-3, or a first process that does not start, is a stage panic (`FX-0952`): nothing on
@@ -169,7 +172,7 @@ binds no domain for it (it reaches no memory) and gives each start of the row a 
 kernel gives `devmgr` no TPM node, held or not. The row is held as `SERVICE`'s is: by
 `check-first-rows.py` against this table, and by the TPM service's own start.
 
-`DRIVERS_JOB` is `Rights::JOB`, with `RESERVE` under `kernel_memory=retyped` alone, for the jobs `devmgr` makes (K16 §4). Nothing but free memory bounds what a compromised `devmgr` promises, and it starts before `linuxd` takes its own: a QM denial on QM, no claim, K16.9.
+`DRIVERS_JOB` is `Rights::JOB`, with `RESERVE` under `kernel_memory=retyped` alone, for the jobs `devmgr` makes (K16 §4). Nothing but free memory bounds what a compromised `devmgr` promises, but it runs only once `linuxd`'s own is taken (since 2027-01-02; before, it started first): a QM denial on QM, no claim, K16.9.
 
 **`linuxd`'s audit-read handle (BA.7):** it can read every audit record, safety partitions' included, on a promise outside the TSF. ST
 FAU_SAR and AUDIT.md name the authorised reader under `max`, or the handle is filtered, with a V row. Nothing in the initramfs VMO is a

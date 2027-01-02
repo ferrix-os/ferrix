@@ -104,11 +104,6 @@
       "lines": 82,
       "recursive": false
     },
-    "discovery/devmgr.rs::start_detached": {
-      "complexity": 17,
-      "lines": 44,
-      "recursive": false
-    },
     "discovery/devmgr.rs::write_devices": {
       "complexity": 24,
       "lines": 86,
@@ -190,8 +185,8 @@
       "recursive": false
     },
     "partition_start.rs::start_all": {
-      "complexity": 20,
-      "lines": 74,
+      "complexity": 21,
+      "lines": 77,
       "recursive": false
     },
     "partition_start.rs::watch": {

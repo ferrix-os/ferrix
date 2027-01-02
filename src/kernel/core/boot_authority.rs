@@ -36,7 +36,6 @@ use crate::object::channel::{Endpoint, ReadError, Sender};
 use crate::object::job;
 use crate::object::process::{self, Host};
 use crate::panic::{catalog, fatal};
-use crate::partition_start::Given;
 use crate::sync::SpinLock;
 use crate::syscall::native::{self, Argument, EntryPoint, Processes, StartRefused};
 use crate::user::space::AddressSpace;
@@ -98,37 +97,13 @@ pub fn run(view: &ferrix_bootinfo::BootView<'_>) {
         check();
     }
     let (served, manager) = start_manager();
-    // The kernel's word with netd's further ends: how many, from the first, are partitions'
-    // cores, the rest units' (F-147). A count past the most cannot be, the ends being held
-    // to it; were it, the zero word that stood for it would make devmgr keep none.
-    let partitions = served.netd_partition_ends.min(served.netd_ends.len());
-    let said = ferrix_native_abi::declared::further_ends(partitions).unwrap_or_default();
-    let detached = match devmgr::start_detached(served.block_cores, (served.netd_ends, said)) {
-        Ok(Some(detached)) => {
-            println!("  devmgr   started: its channels go to linuxd");
-            Some(detached)
-        }
-        Ok(None) => {
-            println!("  devmgr   not started: the image carries no /sbin/devmgr");
-            None
-        }
-        Err(why) => {
-            println!("  devmgr   did not start: {why}");
-            None
-        }
-    };
     // `manager.end` lives as long as this: the boot task waits in here for the machine's end,
     // and dropping it would close the manager's channel, which is not its end.
     crate::partition_start::run(
         view,
         &manager.end,
         manager.id,
-        Given {
-            devmgr: detached,
-            files: served.files,
-            further: served.further,
-            ports: served.reserved.unwrap_or([0; RESERVED_BYTES]),
-        },
+        served,
         manager.patience_nanos,
     );
 }
@@ -398,20 +373,20 @@ fn start_manager() -> (Served, Manager) {
 
 /// The other ends of a file server's channels, for `devmgr` and `linuxd`.
 #[derive(Default)]
-struct Served {
-    block_cores: Option<Arc<Endpoint>>,
-    files: Option<Arc<Endpoint>>,
+pub(crate) struct Served {
+    pub(crate) block_cores: Option<Arc<Endpoint>>,
+    pub(crate) files: Option<Arc<Endpoint>>,
     /// What `netd` opens each further Linux partition's rings on: the partition's end.
-    further: Vec<Arc<Endpoint>>,
+    pub(crate) further: Vec<Arc<Endpoint>>,
     /// `netd`'s end of each further partition's cores, then of each unit's network
     /// pair (NATIVE-SERVICES-NET.md §2), its `FXSP` queued first.
-    netd_ends: Vec<Arc<Endpoint>>,
+    pub(crate) netd_ends: Vec<Arc<Endpoint>>,
     /// How many of `netd_ends`, from the first, are partitions' cores; the rest are
     /// units' (F-147): said to `devmgr` by the kernel, so that no `netd` takes a unit's
     /// end for a partition's.
-    netd_partition_ends: usize,
+    pub(crate) netd_partition_ends: usize,
     /// Every port and range the units declare, as a start page holds them (§4).
-    reserved: Option<[u8; RESERVED_BYTES]>,
+    pub(crate) reserved: Option<[u8; RESERVED_BYTES]>,
 }
 
 /// The manager once it is ready: the kernel's end of its channel, which is never dropped, its

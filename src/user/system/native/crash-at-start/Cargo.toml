@@ -45,6 +45,24 @@ path = "src/asks.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "asks-no-devmgr"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "asks-absent-devmgr"
+path = "src/asks.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "asks-bad-devmgr"
+path = "src/asks.rs"
+test = false
+bench = false
+
 [dependencies]
 ferrix-blkring.workspace = true
 ferrix-native-abi.workspace = true

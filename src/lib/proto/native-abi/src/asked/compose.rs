@@ -2,8 +2,8 @@
 //! the kernel reads, which is not this.
 
 use super::{
-    ASK_HEADER, ASK_MAGIC, ASKED_BYTES, Asked, BEHIND_AT, LINE_AT, OPEN_MAGIC, PAGE_AT, PATH_BYTES,
-    PORTS_AT, VERSION, bytes_at, word,
+    ASK_HEADER, ASK_MAGIC, ASKED_BYTES, Asked, BEHIND_AT, DEVMGR_AT, LINE_AT, OPEN_MAGIC, PAGE_AT,
+    PATH_BYTES, PORTS_AT, VERSION, bytes_at, word,
 };
 use crate::lift::DeviceFact;
 
@@ -56,8 +56,13 @@ fn path(out: &mut [u8], at: usize, path: &[u8]) -> Option<()> {
 }
 
 /// Write the header of an ASK for `count` partitions whose archive begins behind the file
-/// `behind`, and answer the message's length.
-pub fn header(out: &mut [u8], count: usize, behind: &[u8], lets_go: bool) -> Option<usize> {
+/// `behind` and whose drivers the image at `devmgr` starts, and answer the message's length.
+pub fn header(
+    out: &mut [u8],
+    count: usize,
+    (behind, devmgr): (&[u8], &[u8]),
+    lets_go: bool,
+) -> Option<usize> {
     let words = [
         ASK_MAGIC,
         VERSION,
@@ -69,6 +74,7 @@ pub fn header(out: &mut [u8], count: usize, behind: &[u8], lets_go: bool) -> Opt
         *slot = word.to_le_bytes();
     }
     path(out, BEHIND_AT, behind)?;
+    path(out, DEVMGR_AT, devmgr)?;
     Some(ASK_HEADER + count * ASKED_BYTES)
 }
 
