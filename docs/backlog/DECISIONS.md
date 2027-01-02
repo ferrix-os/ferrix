@@ -7,6 +7,18 @@ Moved out of [`docs/BACKLOG.md`](../BACKLOG.md) on 2026-10-16. A decision is rec
 Dated, newest first. A decision here is final until the customer says
 otherwise; one a later decision replaced is deleted, and the history keeps it.
 
+* **2027-01-02 (customer)** **Under `max`, what follows an error is decided beforehand, as in
+  aircraft software.** On a restart rule that had landed for every profile (86c637dff: N restarts
+  in five minutes, then again), the customer said: "but max should be more in the level of high
+  assurance like aircraft software", and to a proposed design "yes write the design for max". Read
+  as: each partition's row says what each error leads to, nothing is filled in silently under
+  `max`, and a hang and a failed start are errors too. The five-minute rule stays for native
+  services elsewhere. On its first three questions, the same day, "yes to all three": a safety
+  partition may owe a sign of life, which narrows D8's "no ping, no protocol" for safety
+  partitions alone; ring 0 of `max` may grow by about 25 lines so that a partition manager that
+  hangs stops the machine; and a safety partition out of restarts may `stop` or `halt`, chosen in
+  its row. Open: Q4 to Q6. See [RECOVERY.md](../microkernel/RECOVERY.md).
+
 * **2027-01-01 (customer)** **Init and networking become native first.** Shown that native services
   still have their address from Linux, and that three servers cannot take a second Linux, the
   customer said: "Then I would first remove the Linuxd dependencies. Init and networking should
