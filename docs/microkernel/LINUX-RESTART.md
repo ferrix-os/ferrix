@@ -108,7 +108,7 @@ sender the kernel stamps on a message, and never from `linuxd` (C2): a broken Li
 
 | Step | What | Points, *estimate* | Kernel |
 |---|---|---:|---|
-| R0' | **The trial, thrown away:** a starter in a test image runs `linuxd` twice from one archive, `/` on a disk, its neighbours left as they are | 4 | the two rights, on the trial's branch |
+| R0' | **The trial, thrown away. Done 2027-01-02 with `/` in memory, `fast` and `max`** ([NINIT.md](NINIT.md) §2): a starter in a test image runs `linuxd` twice from one archive. Not with `/` on a disk, which needs R3 | 4 | the two rights, on the trial's branch |
 | R1 | `HANG-WATCH.md` 1a and 1b: Linux's watch, **saying it only** | 7 | 1a: `present`'s watchdog |
 | R3 | `devmgr`, `btrfsd` and `netd` take a new Linux (§4) | 13 | none |
 | R2 | the starter | 5 | two rights |

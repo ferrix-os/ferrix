@@ -80,7 +80,7 @@ stack runs. It would cost a system call path its speed and save nobody's connect
    rings. So a `netd` that is not the first makes a fresh channel for each unit and sends its end with `AGAIN` on the kernel's pair;
    the unit takes the last one. The unit accepts handles wherever it reads, and unmaps its old ring.
 5. **`netd`'s heap frees.** It never does today, and each `UNIT_HELLO` leaks about 1 KiB.
-6. Until B3 a restarted `netd` knows no address before Linux asks for it again, which can be hours. Said, here and in the row.
+6. Until B3 a restarted `netd` knows no address before Linux asks for it again, which can be hours. Said, here and in the row. *Cured with B1, at the customer's word: each `netd` keeps the addresses for the next (ledger 12922).*
 7. The row shows the same unit answering over the same connection across a `netd`'s death; the hook ends the first `netd` only;
    F-147's case and control stay; a declaration a process wrote is refused by `devmgr`, FIRED.
 8. L.object.397 and 413's criteria, NET.4, NET.8, `BOOT-AUTHORITY.md` §7, and a dated note on F-147.
@@ -174,12 +174,12 @@ built first and nothing of it is thrown away.
 
 | Step | What | Points, *estimate* |
 |---|---|---:|
-| B1 | a `netd` started again serves its units again, waits for nobody, and frees its memory | 8 |
+| B1 | **Landed 2027-01-02** (4fc332f29, ledger 12922; `ferrgate` a111cf9f7): a `netd` started again serves its units again over the connections they had, knows the machine's address (`NATIVE-SERVICES-NET.md` §5.5), waits for nobody, and frees its memory | 8 |
 | B2 | the DHCP clients as a shared `no_std` library | 3 |
 | B3 | `netd` holds the IPv4 lease, answers ARP, and is Linux's DHCP server | 10 |
 | B4 | the same for IPv6, designed first | 7 |
 | B5 | the row of this document's aim, kept in the gates | 2 |
-| B6 | `ninit` over `linuxd`, Linux keeping today's init for its own services meanwhile | 8 |
+| B6 | `ninit` over `linuxd`, Linux keeping today's init for its own services meanwhile: [NINIT.md](NINIT.md) | 8 |
 | B7 | the design of §2.3, reviewed | 3 |
 | B8 | one init: the agent, its protocol, every unit in `ninit` | about 35 |
 | then | `LINUX-RESTART.md`'s R1, R3 and R4, between B6 and B8: Linux can be started again from B6 on. Its R2, the starter, is B6, and its R0' is B6's trial | |
@@ -200,4 +200,4 @@ B1 to B5 need nothing of B6 and are worth having alone: a native service then wo
 * **Q1, answered:** B, one init (2027-01-02).
 * **Answered by the review:** NET.7's and NET.4's new words are in ledger 12919; claims beside a safety partition stand, with the
   address and reachability said to be QM; renewal in the one loop is right once B1.2 and B3 are in. Left for part 2's design:
-  L.object.443 as it stands.
+  L.object.443 is not touched.
