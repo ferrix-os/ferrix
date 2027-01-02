@@ -8,7 +8,8 @@
 //!
 //! They rest here instead, whole and unchanged. A segment for one, or the end
 //! of its wait, puts it back among the others, where it is handled as it
-//! always was; [`Stack::reap`] brings it here again.
+//! always was; [`Stack::reap`] brings it here again. There are at most
+//! [`crate::stack::Config::most_resting`] of them.
 
 use crate::addr::Endpoint;
 use crate::socket::Socket;
@@ -35,6 +36,16 @@ impl Stack {
             .flatten()
             .min();
         let _ = self.resting.insert(id, socket);
+        if self.resting.len() > self.config.most_resting {
+            // The one that has waited longest. Each is over two kilobytes, and
+            // one client can leave a thousand a second behind it.
+            let first = self.resting.iter().min_by_key(|(_, held)| due_at(held));
+            if let Some(first) = first.map(|(id, _)| *id) {
+                // By the table, which says that it went.
+                self.wake(first);
+                let _ = self.sockets.remove(&first);
+            }
+        }
     }
 
     /// Put the connection `id` back among the sockets, if it rests.

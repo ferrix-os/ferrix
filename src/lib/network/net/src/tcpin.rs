@@ -52,7 +52,13 @@ impl Stack {
         let known = self
             .find_stream_socket(local, remote)
             .or_else(|| self.wake_for(local, remote));
+        let mut past = None;
         if let Some(id) = known {
+            past = self.gives_way(id, local, now, &segment.header);
+        }
+        if past.is_some() {
+            let _ = known.and_then(|id| self.sockets.remove(&id));
+        } else if let Some(id) = known {
             if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&id) {
                 let _ = stream.connection.on_segment(now, &segment);
                 discard_if_shut(stream);
@@ -68,7 +74,8 @@ impl Stack {
             && !segment.header.flags.contains(Flags::ACK)
             && let Some(listener) = self.find_listener(local)
         {
-            if let Some(stream) = self.requested(listener, local, remote, &segment, now) {
+            let stream = self.requested(listener, (local, remote), past, &segment, now);
+            if let Some(stream) = stream {
                 let _ = self.keep_stream(listener, stream);
             }
             return;
@@ -83,6 +90,26 @@ impl Stack {
         if !segment.header.flags.contains(Flags::RST) {
             self.send_reset(local, remote, &segment, now);
         }
+    }
+
+    /// Whether the connection `id`, which nobody holds and which only waits out
+    /// `TIME-WAIT`, gives way to the request in `header` for a listener that is
+    /// there, and then where the new one may begin.
+    fn gives_way(
+        &self,
+        id: u32,
+        local: Endpoint,
+        now: Millis,
+        header: &tcp::Header,
+    ) -> Option<SeqNumber> {
+        let Some(Socket::Stream(stream)) = self.sockets.get(&id) else {
+            return None;
+        };
+        if !stream.closing || stream.listener.is_some() {
+            return None;
+        }
+        let past = stream.connection.gives_way_to(now, header)?;
+        self.find_listener(local).map(|_| past)
     }
 
     /// The connection those four numbers name.
@@ -122,7 +149,7 @@ impl Stack {
     }
 
     /// The connection that answers a connection request, for
-    /// [`Stack::keep_stream`].
+    /// [`Stack::keep_stream`]; it begins at `past` at the least.
     ///
     /// It is built by value, over a kilobyte of stack, and handed on boxed:
     /// putting it in the table is the deepest thing a segment asks, and must
@@ -131,8 +158,8 @@ impl Stack {
     fn requested(
         &mut self,
         listener: SocketId,
-        local: Endpoint,
-        remote: Endpoint,
+        (local, remote): (Endpoint, Endpoint),
+        past: Option<SeqNumber>,
         segment: &tcp::Segment<'_>,
         now: Millis,
     ) -> Option<Box<StreamSocket>> {
@@ -162,7 +189,10 @@ impl Stack {
             }
             return None;
         }
-        let iss = self.first_sequence(local, remote, now);
+        // The clock is past the last connection between these ends, unless that
+        // one sent faster than it runs.
+        let clock = self.first_sequence(local, remote, now);
+        let iss = past.filter(|past| clock.precedes(*past)).unwrap_or(clock);
         let config = self.tcp_config(remote.address);
         let mut connection = Connection::accept(config, local.port, remote.port, iss, &request);
         connection.set_timestamp_offset(self.stamp_offset(local, remote));

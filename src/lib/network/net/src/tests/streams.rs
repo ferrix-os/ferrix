@@ -856,3 +856,157 @@ fn pending_queue_pressure_preserves_established_service_and_recovers() {
 fn ready_queue_pressure_preserves_established_service_and_recovers() {
     listener_pressure(false);
 }
+
+/// A connection from `port` of host one, which host two closed first and so
+/// waits out: that one, on host two.
+fn waited_out(wire: &mut Wire, listener: crate::socket::SocketId, port: u16, bytes: usize) -> u32 {
+    let server = opened_from(wire, listener, port).expect("accepted");
+    let (mut left, mut came) = (bytes, 0);
+    while came < bytes {
+        let now = wire.now;
+        let taken = wire
+            .two
+            .send(server.1, &alloc::vec![7; left], None, now)
+            .unwrap_or(0);
+        left -= taken;
+        wire.exchange();
+        came += wire.drain(Host::One, server.0).len();
+    }
+    wire.exchange();
+    wire.two.close(server.1);
+    wire.exchange();
+    wire.one.close(server.0);
+    wire.exchange();
+    assert!(wire.one.socket(server.0).is_none(), "the client is done");
+    assert!(
+        wire.two.resting.contains_key(&server.1.0),
+        "the server waits"
+    );
+    server.1.0
+}
+
+/// A connection from `port` of host one to `listener`: both ends, if it opens
+/// with no wait.
+fn opened_from(
+    wire: &mut Wire,
+    listener: crate::socket::SocketId,
+    port: u16,
+) -> Option<(crate::socket::SocketId, crate::socket::SocketId)> {
+    let client = wire.one.open_tcp(Family::V4);
+    wire.one.bind(client, at(ONE, port)).expect("bound");
+    let now = wire.now;
+    wire.one
+        .connect(client, at(TWO, 94), now)
+        .expect("connecting");
+    wire.exchange();
+    wire.two
+        .accept(listener)
+        .ok()
+        .map(|server| (client, server))
+}
+
+fn listening(wire: &mut Wire) -> crate::socket::SocketId {
+    let listener = wire.two.open_tcp(Family::V4);
+    wire.two.bind(listener, at(TWO, 94)).expect("bound");
+    wire.two.listen(listener, 4).expect("listening");
+    listener
+}
+
+#[test]
+fn a_client_that_comes_back_from_the_same_port_need_not_wait() {
+    let mut wire = Wire::new();
+    let listener = listening(&mut wire);
+    for _ in 0..3 {
+        let old = waited_out(&mut wire, listener, 4_000, 5);
+        wire.advance(20);
+        let (client, server) =
+            opened_from(&mut wire, listener, 4_000).expect("opened at once, with no timeout");
+        assert!(
+            wire.two.socket(crate::socket::SocketId(old)).is_none(),
+            "the old one gave way"
+        );
+        let now = wire.now;
+        let _ = wire.one.send(client, b"again", None, now).expect("sent");
+        wire.exchange();
+        assert_eq!(wire.drain(Host::Two, server), b"again");
+        wire.two.close(server);
+        wire.exchange();
+        wire.one.close(client);
+        wire.exchange();
+        wire.advance(20);
+    }
+}
+
+#[test]
+fn a_new_connection_begins_past_one_that_outran_the_clock() {
+    const SENT: u32 = 400_000;
+    let mut wire = Wire::new();
+    let listener = listening(&mut wire);
+    let (local, remote) = (at(TWO, 94), at(ONE, 4_001));
+    let began = wire.two.first_sequence(local, remote, wire.now);
+    let _ = waited_out(&mut wire, listener, 4_001, SENT as usize);
+    // Its request, its bytes, its end.
+    let end = began.advance(SENT + 2);
+    wire.advance(20);
+    let clock = wire.two.first_sequence(local, remote, wire.now);
+    assert!(clock.precedes(end), "it outran the clock");
+
+    let client = wire.one.open_tcp(Family::V4);
+    wire.one.bind(client, remote).expect("bound");
+    wire.one
+        .connect(client, local, wire.now)
+        .expect("connecting");
+    let request = wire.one.poll_transmit(wire.now).expect("a request").frame;
+    wire.two.receive(2, &request, wire.now);
+    let answer = wire.two.poll_transmit(wire.now).expect("an answer").frame;
+    // Past an Ethernet and an IPv4 header, and the two ports.
+    let sequence = u32::from_be_bytes(answer[38..42].try_into().expect("four bytes"));
+    assert_eq!(answer[47] & 0x12, 0x12, "it accepts");
+    assert!(
+        end.precedes(ferrix_nettcp::SeqNumber(sequence)),
+        "no byte of the new one is taken for the old one's"
+    );
+}
+
+#[test]
+fn what_no_program_holds_is_bounded_whatever_the_clients_do() {
+    const MOST: usize = 8;
+    let mut wire = Wire::new();
+    wire.two.config.most_resting = MOST;
+    wire.two.config.most_closing = MOST;
+    let listener = listening(&mut wire);
+
+    // Clients that close: the longest wait gives way.
+    let mut waited = Vec::new();
+    for port in 5_000..5_040 {
+        waited.push(waited_out(&mut wire, listener, port, 5));
+        wire.advance(1);
+        assert!(wire.two.resting.len() <= MOST);
+    }
+    let held: Vec<u32> = wire.two.resting.keys().copied().collect();
+    assert_eq!(held, waited[40 - MOST..], "the newest wait on");
+
+    // Clients that never do: the first is reset.
+    let mut clients = Vec::new();
+    for port in 6_000..6_040 {
+        let (client, server) = opened_from(&mut wire, listener, port).expect("accepted");
+        wire.two.close(server);
+        wire.exchange();
+        clients.push(client);
+        let streams = |socket: &Socket| matches!(socket, Socket::Stream(_));
+        assert!(
+            wire.two
+                .sockets
+                .iter()
+                .filter(|(_, held)| streams(held))
+                .count()
+                <= MOST
+        );
+    }
+    assert_eq!(
+        wire.one.take_error(clients[0]),
+        Some(Error::Reset),
+        "and told so"
+    );
+    assert_eq!(state(&wire.one, clients[39]), Some(State::CloseWait));
+}

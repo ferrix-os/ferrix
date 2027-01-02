@@ -71,6 +71,13 @@ pub struct Config {
     pub tcp: ferrix_nettcp::Config,
     /// The hop limit outgoing packets carry.
     pub hop_limit: u8,
+    /// How many connections no program holds may wait out `TIME-WAIT`: one
+    /// more, and the one nearest its end goes. Linux's `tcp_max_tw_buckets`.
+    pub most_resting: usize,
+    /// How many connections no program holds may still wait for their peer, to
+    /// take what was sent or to close: one more, and the one opened first is
+    /// reset. Linux's `tcp_max_orphans`.
+    pub most_closing: usize,
 }
 
 impl Default for Config {
@@ -79,6 +86,8 @@ impl Default for Config {
             datagram_capacity: 212_992,
             tcp: ferrix_nettcp::Config::default(),
             hop_limit: 64,
+            most_resting: 4_096,
+            most_closing: 1_024,
         }
     }
 }
@@ -686,6 +695,7 @@ impl Stack {
                 // answering. `reap` takes it away when it reaches CLOSED.
                 let _ = self.sockets.put(id.0, Socket::Stream(stream));
                 self.detach_from_listeners(id);
+                self.bound_closing();
             }
             Socket::Listen(listener) => {
                 // Nobody will accept them now: reset each, and let `reap`
@@ -701,6 +711,27 @@ impl Stack {
                 }
             }
             Socket::Udp(_) | Socket::Icmp(_) | Socket::Raw(_) => {}
+        }
+    }
+
+    /// Reset the connection opened first of those no program holds, where
+    /// there are more than [`Config::most_closing`]. A client that never
+    /// closes, or never takes what it asked for, costs its connection for a
+    /// minute after the program is done with it, and nothing else counts them.
+    fn bound_closing(&mut self) {
+        let let_go = |socket: &Socket| {
+            matches!(socket, Socket::Stream(stream)
+                if stream.closing && !stream.connection.is_finished())
+        };
+        let mut closing = self.sockets.iter().filter(|(_, socket)| let_go(socket));
+        let Some((&first, _)) = closing.next() else {
+            return;
+        };
+        if closing.count() < self.config.most_closing {
+            return;
+        }
+        if let Some(Socket::Stream(stream)) = self.sockets.get_mut(&first) {
+            stream.connection.abort();
         }
     }
 

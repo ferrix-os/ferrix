@@ -139,7 +139,7 @@ impl Connection {
     /// PAWS (RFC 7323 section 5): whether the segment's timestamp is older than
     /// one already taken, so that its sequence number is from another time
     /// round. After 24 days of silence the clock itself may have wrapped.
-    fn is_from_before(&self, now: Millis, header: &Header) -> bool {
+    pub(crate) fn is_from_before(&self, now: Millis, header: &Header) -> bool {
         const OUTDATED: Millis = 24 * 24 * 60 * 60 * 1_000;
         let (recent, at) = self.stamp_recent;
         self.stamped

@@ -157,3 +157,72 @@ fn a_listener_answers_a_request_with_the_numbers_it_was_given() {
     assert_eq!(answer.header.options.window_scale, Some(7));
     assert_eq!(answer.header.window, 64_240);
 }
+
+#[test]
+fn a_finished_connection_gives_way_to_a_request_past_it_alone() {
+    use ferrix_netwire::tcp::{Flags, Header, Options};
+    let mut link = Link::pair();
+    link.settle();
+    let header = |connection: &Connection, ahead: u32, flags, timestamp| Header {
+        source_port: 1,
+        destination_port: 2,
+        sequence: connection.rcv_nxt.advance(ahead).0,
+        acknowledgment: 0,
+        flags,
+        window: 1_000,
+        urgent_pointer: 0,
+        options: Options {
+            timestamp,
+            ..Options::default()
+        },
+    };
+    let running = header(&link.client, 1, Flags::SYN, None);
+    assert_eq!(
+        link.client.gives_way_to(link.now, &running),
+        None,
+        "it runs"
+    );
+
+    link.client.close();
+    link.settle();
+    link.end(End::Server).close();
+    link.settle();
+    assert_eq!(link.client.state(), State::TimeWait);
+    let (now, least) = (link.now, Some(link.client.snd_nxt.advance(65_537)));
+    let asks = |connection: &Connection, ahead, flags, timestamp| {
+        connection.gives_way_to(now, &header(connection, ahead, flags, timestamp))
+    };
+    assert_eq!(asks(&link.client, 1, Flags::SYN, None), least);
+    for behind in [0, 0_u32.wrapping_sub(1), 0_u32.wrapping_sub(90_000)] {
+        assert_eq!(
+            asks(&link.client, behind, Flags::SYN, None),
+            None,
+            "an old one"
+        );
+    }
+    for flags in [
+        Flags::ACK,
+        Flags::RST,
+        Flags::SYN.union(Flags::ACK),
+        Flags::SYN.union(Flags::RST),
+    ] {
+        assert_eq!(asks(&link.client, 1, flags, None), None, "no request");
+    }
+    // By the peer's clock, where both ends keep time.
+    link.client.stamped = true;
+    link.client.stamp_recent = (5_000, now);
+    let behind = 0_u32.wrapping_sub(9);
+    assert_eq!(
+        asks(&link.client, behind, Flags::SYN, Some((5_001, 0))),
+        least
+    );
+    assert_eq!(
+        asks(&link.client, behind, Flags::SYN, Some((5_000, 0))),
+        None
+    );
+    assert_eq!(
+        asks(&link.client, 1, Flags::SYN, Some((4_999, 0))),
+        None,
+        "from before"
+    );
+}

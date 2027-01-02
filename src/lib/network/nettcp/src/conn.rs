@@ -5,6 +5,8 @@
 //! constructors, and the calls a socket layer makes -- write, read, close,
 //! abort -- none of which touch the wire.
 
+use ferrix_netwire::tcp::{Flags, Header};
+
 use crate::congestion::Control;
 use crate::ring::{ByteQueue, Reassembly};
 use crate::rtt::{Estimator, Millis};
@@ -536,6 +538,33 @@ impl Connection {
     #[must_use]
     pub fn is_finished(&self) -> bool {
         self.state == State::Closed
+    }
+
+    /// Whether `header` asks for a new connection between the same ends while
+    /// this one only waits out `TIME-WAIT`, and then the least sequence number
+    /// the new one may begin at (RFC 9293 section 3.10.7.4, RFC 6191).
+    ///
+    /// A client behind an address translator, or one that opens many, comes
+    /// back with a port it had within the minute. Its request is past all it
+    /// sent before, in sequence or by its clock, so it is no old duplicate; to
+    /// answer it with an acknowledgment made the client reset and ask again
+    /// after its timeout, a second and more.
+    #[must_use]
+    pub fn gives_way_to(&self, now: Millis, header: &Header) -> Option<SeqNumber> {
+        let asks = header.flags.contains(Flags::SYN)
+            && !header.flags.contains(Flags::ACK)
+            && !header.flags.contains(Flags::RST);
+        if !asks || !self.is_waiting_out() || self.is_from_before(now, header) {
+            return None;
+        }
+        let later = self.stamped
+            && header.options.timestamp.is_some_and(|(value, _)| {
+                SeqNumber(self.stamp_recent.0).precedes(SeqNumber(value))
+            });
+        // Past the last window too, as Linux begins: what is still under way
+        // of the old connection is then below the new one's first byte.
+        (later || self.rcv_nxt.precedes(SeqNumber(header.sequence)))
+            .then(|| self.snd_nxt.advance(65_537))
     }
 
     /// Whether the connection is only waiting out `TIME-WAIT`: nothing is left to
