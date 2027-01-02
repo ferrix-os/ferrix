@@ -167,6 +167,9 @@ pub struct Connection {
     pub(crate) snd_max: SeqNumber,
     /// What the peer says it has room for, already unscaled.
     pub(crate) snd_wnd: u32,
+    /// The most it has ever said so, which bounds how old an acknowledgment of
+    /// its own can be.
+    pub(crate) snd_wnd_most: u32,
     /// The sequence number of the segment that last updated the send window.
     pub(crate) snd_wl1: SeqNumber,
     /// The acknowledgment of the segment that last updated the send window.
@@ -246,6 +249,8 @@ pub struct Connection {
     /// Whether an acknowledgment must be sent at the next opportunity rather
     /// than held back.
     pub(crate) ack_immediately: bool,
+    /// When a segment that may be a stranger's was last answered.
+    pub(crate) challenged_at: Option<Millis>,
     /// Segments of data taken in order since the last acknowledgment went.
     /// The second one is acknowledged at once: RFC 9293 section 3.8.6.3 says
     /// a receiver SHOULD acknowledge at least every second full-sized segment,
@@ -277,6 +282,7 @@ impl Connection {
             snd_nxt: iss,
             snd_max: iss,
             snd_wnd: 0,
+            snd_wnd_most: 0,
             snd_wl1: iss,
             snd_wl2: iss,
             snd_mss: DEFAULT_MSS,
@@ -311,6 +317,7 @@ impl Connection {
             fin_received: false,
             reset_pending: false,
             ack_immediately: false,
+            challenged_at: None,
             unacknowledged_segments: 0,
             probe_pending: false,
             probes: 0,
@@ -351,6 +358,7 @@ impl Connection {
         connection.irs = request.sequence;
         connection.rcv_nxt = request.sequence.advance(1);
         connection.snd_wnd = u32::from(request.window);
+        connection.snd_wnd_most = connection.snd_wnd;
         connection.snd_wl1 = request.sequence;
         connection.last_ack = connection.rcv_nxt;
         connection.stamp_recent = (request.timestamp.unwrap_or(0), 0);

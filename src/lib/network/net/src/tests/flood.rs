@@ -13,7 +13,7 @@ use crate::stack::Stack;
 use crate::tests::harness::{Host, TWO, Wire, at};
 
 /// The wire's interface on `stack`.
-fn link_of(stack: &Stack) -> (u32, ethernet::Mac) {
+pub(crate) fn link_of(stack: &Stack) -> (u32, ethernet::Mac) {
     let link = stack
         .interfaces()
         .iter()
@@ -23,7 +23,7 @@ fn link_of(stack: &Stack) -> (u32, ethernet::Mac) {
 }
 
 /// Put a segment from `source` on the wire to the second host.
-fn arrive(wire: &mut Wire, source: [u8; 4], header: &tcp::Header, payload: &[u8]) {
+pub(crate) fn arrive(wire: &mut Wire, source: [u8; 4], header: &tcp::Header, payload: &[u8]) {
     let (index, hardware) = link_of(&wire.two);
     let pseudo = Pseudo::V4 {
         source,
@@ -60,7 +60,12 @@ fn arrive(wire: &mut Wire, source: [u8; 4], header: &tcp::Header, payload: &[u8]
     wire.two.receive(index, &frame[..end], wire.now);
 }
 
-fn header(port: u16, sequence: u32, acknowledgment: u32, flags: tcp::Flags) -> tcp::Header {
+pub(crate) fn header(
+    port: u16,
+    sequence: u32,
+    acknowledgment: u32,
+    flags: tcp::Flags,
+) -> tcp::Header {
     tcp::Header {
         source_port: port,
         destination_port: 80,

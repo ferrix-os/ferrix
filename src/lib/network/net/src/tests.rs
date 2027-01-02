@@ -1,6 +1,7 @@
 //! The crate's tests, one module per area.
 
 mod addresses;
+mod blind;
 mod datagrams;
 mod flood;
 mod harness;

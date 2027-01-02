@@ -135,6 +135,9 @@ pub struct Counters {
     pub resets_sent: u64,
     /// Unreachable messages sent for a datagram with nowhere to go.
     pub unreachable_sent: u64,
+    /// Resets, unreachables and echoes not sent, because the host they were
+    /// for had been sent enough.
+    pub answers_held: u64,
     /// Errors an unreachable message was carried back to a socket by.
     pub errors_reported: u64,
 }
@@ -175,6 +178,9 @@ pub struct Stack {
     /// The identifications of IPv4 datagrams that may be fragmented, counted
     /// apart for hosts that hash apart.
     pub(crate) ip_ids: [u16; IDENTIFICATIONS],
+    /// Until when each count of answers is spent (`answers.rs`): none before
+    /// the first answer. On the heap, since a stack is made on a kernel's own.
+    pub(crate) answered: Vec<Millis>,
     /// The key of every number a stranger must not foretell.
     pub(crate) secret: Secret,
     /// When a SYN cookie last went out.
@@ -211,6 +217,7 @@ impl Stack {
             reassembly: Reassembler::new(),
             config,
             ip_ids: [0; IDENTIFICATIONS],
+            answered: Vec::new(),
             secret: Secret::default(),
             cookies_at: None,
             counters: Counters::default(),
@@ -261,7 +268,7 @@ impl Stack {
     /// A stack that is never seeded is deterministic and says so in
     /// [`crate::rand`].
     pub fn seed(&mut self, seed: u64) {
-        self.random.reseed(seed);
+        self.random = Random::new(seed);
         let (low, high) = (self.random.next_u64(), self.random.next_u64());
         self.secret = Secret::new((u128::from(low) | (u128::from(high) << 64)).to_le_bytes());
     }
@@ -269,7 +276,7 @@ impl Stack {
     /// Seed the stack from random bytes nobody else has, which a stack on a
     /// network needs: sequence numbers, SYN cookies and timestamps are only as
     /// hard to foretell as these. The key and the generator take bytes of their
-    /// own, since the generator's follow from what it puts out.
+    /// own, so that no number of one is ever a number of the other.
     pub fn seed_secret(&mut self, bytes: &[u8; 32]) {
         let (key, rest) = bytes.split_at(16);
         let half = |from: &[u8]| {
@@ -278,7 +285,7 @@ impl Stack {
             to
         };
         self.secret = Secret::new(half(key));
-        self.random.reseed(u128::from_le_bytes(half(rest)) as u64);
+        self.random = Random::keyed(half(rest));
     }
 
     /// The first sequence number of a connection (RFC 6528): a clock, so that
@@ -425,7 +432,8 @@ impl Stack {
 
     /// The heap the tables hold that a program's own calls did not each pay
     /// for: interfaces and their addresses, routes, the neighbour cache with
-    /// the packets it holds back, and fragments waiting for their siblings.
+    /// the packets it holds back, the counts of answers, and fragments waiting
+    /// for their siblings.
     /// Sockets are charged when they are made and are not counted here. What
     /// a namespace's owner is charged for (`docs/NETNS.md` section 5).
     #[must_use]
@@ -446,6 +454,7 @@ impl Stack {
         interfaces
             .saturating_add(routes)
             .saturating_add(self.neighbors.footprint())
+            .saturating_add(self.answered.capacity().saturating_mul(size_of::<Millis>()))
             .saturating_add(self.reassembly.held())
     }
 

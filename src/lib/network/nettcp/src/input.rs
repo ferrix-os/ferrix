@@ -6,6 +6,12 @@
 //! order is how an implementation ends up accepting a reset it should have
 //! ignored, which is the classic way to let a stranger close somebody's
 //! connection.
+//!
+//! The window alone keeps no stranger out: one who knows the addresses and the
+//! ports needs a few thousand guesses to fall into it. So a reset counts only
+//! at the very number expected, and data only with an acknowledgment the peer
+//! can have sent (RFC 5961). What fails either is answered with what is
+//! expected, which a peer that meant it then uses, and a stranger never sees.
 
 use ferrix_netwire::tcp::{Flags, Header, Segment};
 
@@ -13,6 +19,12 @@ use crate::conn::{Connection, Progress};
 use crate::rtt::Millis;
 use crate::seq::SeqNumber;
 use crate::state::{Failure, State};
+
+/// How often a connection answers a segment that may be a stranger's, Linux's
+/// `tcp_invalid_ratelimit`. Counted for each connection apart: one count for
+/// all would tell a stranger, who can spend it on a connection of their own,
+/// which guesses at another were answered (CVE-2016-5696).
+const CHALLENGE_EVERY: Millis = 500;
 
 impl Connection {
     /// Take a segment that belongs to this connection.
@@ -76,6 +88,7 @@ impl Connection {
         self.irs = SeqNumber(header.sequence);
         self.rcv_nxt = self.irs.advance(1);
         self.snd_wnd = u32::from(header.window);
+        self.snd_wnd_most = self.snd_wnd;
         self.snd_wl1 = SeqNumber(header.sequence);
         self.snd_wl2 = SeqNumber(header.acknowledgment);
         self.adopt_options(
@@ -114,16 +127,29 @@ impl Connection {
             return Progress::default();
         }
         if segment.header.flags.contains(Flags::RST) {
-            return self.take_reset();
+            // RFC 5961 section 3: the window is no proof that the peer sent
+            // this, the number expected is. A peer that did reset the
+            // connection answers the challenge with a reset at that number.
+            if SeqNumber(segment.header.sequence) == self.rcv_nxt {
+                return self.take_reset();
+            }
+            self.challenge(now);
+            return Progress::default();
         }
         if segment.header.flags.contains(Flags::SYN) {
             // RFC 5961 section 4: answer with an acknowledgment naming what is
             // really expected rather than resetting, so a forged request
             // cannot tear a connection down.
-            self.ack_immediately = true;
+            self.challenge(now);
             return Progress::default();
         }
         if !segment.header.flags.contains(Flags::ACK) {
+            return Progress::default();
+        }
+        if !self.may_acknowledge(SeqNumber(segment.header.acknowledgment)) {
+            // Before its timestamp is kept or its data read: nothing else in
+            // it is the peer's either.
+            self.challenge(now);
             return Progress::default();
         }
         self.note_stamp(now, &segment.header);
@@ -134,6 +160,33 @@ impl Connection {
         progress = progress.or(self.take_data(now, segment));
         progress = progress.or(self.take_fin(now, segment));
         progress
+    }
+
+    /// Whether the peer can have sent this acknowledgment (RFC 5961 section 5):
+    /// of nothing that was never sent, and no older than a segment that was on
+    /// its way while a whole window was acknowledged. That leaves a stranger
+    /// one guess in thousands, where any number did before.
+    ///
+    /// The answer to this end's own request is held to more, in
+    /// [`Connection::take_ack`].
+    fn may_acknowledge(&self, ack: SeqNumber) -> bool {
+        if self.state == State::SynReceived {
+            return true;
+        }
+        let oldest = self.snd_una.advance(self.snd_wnd_most.wrapping_neg());
+        ack.follows_or_equals(oldest) && ack.precedes_or_equals(self.snd_max)
+    }
+
+    /// Say what is really expected to whoever sent a segment that only looks
+    /// like the peer's, unless one was answered a moment ago.
+    fn challenge(&mut self, now: Millis) {
+        let lately = self
+            .challenged_at
+            .is_some_and(|at| now.saturating_sub(at) < CHALLENGE_EVERY);
+        if !lately {
+            self.challenged_at = Some(now);
+            self.ack_immediately = true;
+        }
     }
 
     /// PAWS (RFC 7323 section 5): whether the segment's timestamp is older than
@@ -220,12 +273,6 @@ impl Connection {
             }
             self.state = State::Established;
             self.measure_round_trip(now, ack);
-        }
-        if ack.follows(self.snd_max) {
-            // An acknowledgment of something never sent. Say what is really
-            // expected and drop the rest of the segment.
-            self.ack_immediately = true;
-            return Progress::default();
         }
         let news = self.note_reported(header, ack);
         let mut progress = self.advance_una(now, header, ack, news);
@@ -353,6 +400,7 @@ impl Connection {
             return;
         }
         self.snd_wnd = u32::from(header.window) << self.snd_wscale;
+        self.snd_wnd_most = self.snd_wnd_most.max(self.snd_wnd);
         self.snd_wl1 = sequence;
         self.snd_wl2 = ack;
         if self.snd_wnd > 0 {

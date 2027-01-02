@@ -21,10 +21,15 @@ use ferrix_netwire::ethernet::{self, ethertype};
 use ferrix_netwire::{arp, icmpv4, icmpv6, ipv4, ipv6, ndp, tcp, udp};
 
 use crate::addr::{Endpoint, IpAddress, Ipv4, Ipv6};
+use crate::answers::Answer;
 use crate::iface::Medium;
 use crate::reassembly::Key;
 use crate::socket::{Datagram, Socket};
 use crate::stack::{Millis, Stack};
+
+/// The hop limit Neighbor Discovery is sent with, which only a packet of this
+/// link still has.
+const LINK_HOPS: u8 = 255;
 
 impl Stack {
     /// Take a frame that arrived on an interface.
@@ -425,7 +430,9 @@ impl Stack {
         let Some(id) = self.find_datagram_socket(local, remote, false) else {
             self.counters.no_socket += 1;
             self.counters.udp_unbound += 1;
-            self.send_unreachable(source, destination, payload, now);
+            if self.may_answer(source, Answer::Unreachable, now) {
+                self.send_unreachable(source, destination, payload, now);
+            }
             return;
         };
         let Some(Socket::Udp(socket)) = self.sockets.get_mut(&id) else {
@@ -487,6 +494,9 @@ impl Stack {
         message: &icmpv4::Message<'_>,
         now: Millis,
     ) {
+        if !self.may_answer(source, Answer::Echo, now) {
+            return;
+        }
         let reply = icmpv4::Header {
             kind: icmpv4::kind::ECHO_REPLY,
             code: 0,
@@ -534,6 +544,13 @@ impl Stack {
             return;
         };
         if let Ok(Some(discovery)) = ndp::Ndp::parse(&message) {
+            // Every router takes one off: whole, it was sent on this link.
+            // RFC 4861 sections 7.1.1 and 7.1.2 have the rest dropped, since a
+            // stranger past a router could say where any host here is.
+            if hop_limit != LINK_HOPS {
+                self.count_malformed(interface);
+                return;
+            }
             self.neighbor_input(interface, from, &discovery, now);
             return;
         }
@@ -562,6 +579,9 @@ impl Stack {
         message: &icmpv6::Message<'_>,
         now: Millis,
     ) {
+        if !self.may_answer(source, Answer::Echo, now) {
+            return;
+        }
         let from = if destination.is_multicast() {
             match self.source_for(source) {
                 Ok(address) => address,
@@ -693,7 +713,7 @@ impl Stack {
             IpAddress::V6(to),
             icmpv6::PROTOCOL,
             &packet,
-            255,
+            LINK_HOPS,
             Some(interface),
             now,
         );

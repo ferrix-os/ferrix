@@ -15,6 +15,7 @@ use ferrix_netwire::tcp::{self, Flags};
 use ferrix_netwire::{ipv4, ipv6};
 
 use crate::addr::{Endpoint, IpAddress};
+use crate::answers::Answer;
 use crate::input::pseudo_of;
 use crate::socket::{Error, Options, Socket, SocketId, StreamSocket};
 use crate::stack::{Millis, Stack};
@@ -87,7 +88,9 @@ impl Stack {
 
         self.counters.no_socket += 1;
         self.counters.tcp_unmatched += 1;
-        if !segment.header.flags.contains(Flags::RST) {
+        if !segment.header.flags.contains(Flags::RST)
+            && self.may_answer(remote.address, Answer::Reset, now)
+        {
             self.send_reset(local, remote, &segment, now);
         }
     }

@@ -2,8 +2,7 @@
 //!
 //! What a stranger sees of a connection -- its first sequence number, where
 //! its timestamps start, a SYN cookie -- must not let them work out the next
-//! one. [`crate::rand`] is not that: its state follows from a few of its
-//! outputs. Here each number is a keyed hash of what it is for and of the
+//! one. Here each number is a keyed hash of what it is for and of the
 //! connection's two ends, so knowing any of them says nothing of the others.
 
 use crate::addr::{Endpoint, IpAddress};
@@ -31,6 +30,8 @@ pub(crate) enum Purpose {
     CookieProof = 4,
     /// A host's IPv4 identifications.
     Identification = 5,
+    /// Which count of answers a host's are in.
+    Answers = 6,
 }
 
 impl Secret {
@@ -76,7 +77,7 @@ impl Secret {
     }
 
     /// SipHash-2-4 (Aumasson and Bernstein, 2012).
-    fn hash(&self, message: &[u8]) -> u64 {
+    pub(crate) fn hash(&self, message: &[u8]) -> u64 {
         let [k0, k1] = self.0;
         let mut v = [
             k0 ^ 0x736f_6d65_7073_6575,

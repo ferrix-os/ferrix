@@ -744,4 +744,21 @@ what its TCP left out. What was missing is in, for what it does:
   and identifications are SipHash-2-4 of the two ends under a key from the
   kernel's random numbers. The stack had been seeded with the time since boot.
 
+Since 2027-01-02, for a stranger who knows a connection's ends and has to guess
+the rest, or who sends in somebody else's name:
+
+* **A guess closes and adds nothing** (RFC 5961). A reset counts at the very
+  number expected, where any in the window did; a segment is read only if the
+  peer can have sent its acknowledgment, where every number passed. What fails
+  is answered with what is expected, twice a second for each connection.
+* **Neighbor Discovery is the link's own** (RFC 4861): a message that crossed a
+  router is dropped. One could name a hardware address for any host here.
+* **Answers nobody waits for are limited**, for each host they go to: resets to
+  200 a second, echoes to 1,000, unreachables to about 50 by a random count.
+  One limit for all would tell a stranger what others are sent.
+* **Ports** come from SipHash-2-4 too. `SplitMix64`'s next follows from its last.
+
+A segment without the timestamp its connection uses is still taken, as on
+Linux: some paths strip it, and a stranger would have only to add one.
+
 Open: ECN, and a congestion control past NewReno.
