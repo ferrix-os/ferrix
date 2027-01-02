@@ -38,7 +38,10 @@ pub const MAX_MESSAGE: usize = 64;
 /// Exactly the rights each side holds the ring and data VMOs with: read,
 /// write and map, because both sides look at the memory, and the `TRANSFER`
 /// that carried them; never `DUPLICATE`, so the memory a HELLO describes
-/// cannot grow a second owner behind the kernel's back.
+/// cannot grow a second owner behind the kernel's back. One exception, of
+/// `netd`'s: it offers a native service unit's ring with `DUPLICATE`, so that
+/// the unit can keep it and give it to the next `netd`. It gives the unit
+/// nothing new: with `TRANSFER` it could hand the memory on, still mapped.
 pub const VMO_RIGHTS: Rights =
     Rights(Rights::READ.0 | Rights::WRITE.0 | Rights::MAP.0 | Rights::TRANSFER.0);
 

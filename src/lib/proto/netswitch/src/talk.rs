@@ -4,7 +4,8 @@
 //! Either side may end at any point and be started again, and what it and the other said is
 //! then still queued on the kernel's pair, which outlives both. The rule that makes this
 //! come out right is one: **a `netd` that is not the machine's first takes nothing on the
-//! pair but `UNIT_HELLO`, and answers each with a new channel.** [`crate::talk_tests`] ends
+//! pair but `UNIT_HELLO`, and answers each with a new channel.** What no unit says is refused
+//! there as anywhere, a declaration above all (NET.4). Its host test, `talk_tests.rs`, ends
 //! either side at each message, in every order, and wants both to have the same ring after.
 //! That a `Ready` there is passed over is caution alone: what it says is an earlier
 //! conversation's, and a start of the unit, which drops its ring, always follows it.
@@ -57,7 +58,7 @@ pub enum Does {
 pub const fn does(again: bool, offered: bool, end: End, heard: Heard) -> Does {
     match (end, heard) {
         (End::Pair, Heard::Hello { memory: false }) if again => Does::CallAgain,
-        (End::Pair, _) if again => Does::Pass,
+        (End::Pair, Heard::Ready) if again => Does::Pass,
         // A start of the unit speaks on the pair, and its ring is of fresh memory (NET.8).
         (End::Pair, Heard::Hello { memory: true }) | (_, Heard::Other) => Does::Refuse,
         (_, Heard::Hello { memory }) => Does::Offer { in_memory: memory },

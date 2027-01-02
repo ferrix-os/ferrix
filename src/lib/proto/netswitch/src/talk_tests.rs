@@ -240,9 +240,20 @@ fn whichever_side_ends_at_whichever_message_both_have_one_ring_after() {
 fn a_start_of_the_unit_brings_no_memory() {
     let hello = Heard::Hello { memory: true };
     assert_eq!(does(false, false, End::Pair, hello), Does::Refuse);
-    assert_eq!(does(true, false, End::Pair, hello), Does::Pass);
+    assert_eq!(does(true, false, End::Pair, hello), Does::Refuse);
     assert_eq!(
         does(true, false, End::Own, hello),
         Does::Offer { in_memory: true }
     );
+}
+
+/// NET.4: what is none of a unit's messages, its own declaration above all, is refused by
+/// every `netd`, wherever it comes.
+#[test]
+fn what_no_unit_says_is_refused_by_each_netd() {
+    for (again, offered) in [(false, false), (false, true), (true, false), (true, true)] {
+        for end in [End::Pair, End::Own] {
+            assert_eq!(does(again, offered, end, Heard::Other), Does::Refuse);
+        }
+    }
 }

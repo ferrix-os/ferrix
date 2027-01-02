@@ -65,8 +65,16 @@ goes into the partition's `BootPage.net_cores`, the other is pushed onto `netd_e
    objects back with that `UNIT_HELLO`, and `netd` makes the new ring in them and offers the bell alone.
    `netd` takes them as it takes a driver's: of exactly the sizes it makes itself, held in the kernel
    on their payer's account before they are mapped; anything else, and the ring is of fresh memory.
-   What the unit writes there it could write before, and nothing in it is another unit's. On the pair
-   itself, where a new start of a unit speaks, objects are refused: that start's ring is fresh.
+   The payer is the job of the `netd` that made them, dead or not. `netd` cannot tell whose the memory
+   is, only its kind, its size and that it can be held: a unit that gives another ring's, or one it
+   shares, harms its own frames and no other's. On the pair itself, where a new start of a unit
+   speaks, objects are refused: that start's ring is fresh. A unit is offered its ring's
+   objects with `DUPLICATE`, so that it can keep them for the next; with `TRANSFER` it could always
+   hand them on, and what is in them it could always copy.
+   **Not bounded**: a unit that says `UNIT_HELLO` again and again and keeps each ring's objects has
+   `netd`'s job pay for all of them (`docs/BACKLOG.md`). M8 N.4's bound holds for partitions alone.
+   **Partitions have no `AGAIN`**: a `netd` started again asks on the same channel as the last, and can
+   read the answer that one was given. It is of the same partition, so nothing crosses between two.
 2. **The declaration**: before handing `netd`'s end on, the kernel writes on it one message, `FXSP`,
    read by the kernel's bounded description parser from the row's `net` link (D2: each bound a
    refusal of the kernel's parser and of `check-partitions.py`'s own). **Versioned and fixed-width,
@@ -84,7 +92,9 @@ goes into the partition's `BootPage.net_cores`, the other is pushed onto `netd_e
    alone**, never from the unit and never from `linuxd`, and **accepts an `FXSP` only as the first
    message on a kernel-made pair, its attested sender the kernel** (K6, `CHANNEL_READ_ATTESTED`;
    NET.4's boot check): a later `FXSP` on the same channel, or one whose attested sender is a process
-   (the unit, `linuxd`, anyone), is refused, counted and logged, and changes nothing. `netd`'s reader
+   (the unit, `linuxd`, anyone), is refused, counted and logged, and changes nothing. Since 2027-01-02
+   it is `devmgr` that reads it, once, before the first `netd`, and gives it to each (ledger 12919);
+   the refusal of a later one is every `netd`'s. The reader
    of `FXSP` is host-tested and fuzzed (a target of `ferrix-netswitch`'s, every field and bound).
 3. **The union for `linuxd`**: the kernel writes every declared port and range into `linuxd`'s
    `BootPage` (a new count field and a fixed table at a new offset, as `DeviceFact`s are at
@@ -295,8 +305,9 @@ either family, so that the answer to one the last `netd` carried is taken by §5
   has let nobody know more than the next one will: the client was not answered, and asks again.
 * **A half-written record**: two records, in turn; one is without its number while it is written, and
   the newest that has one and reads whole is taken.
-* **What it cannot say**: what happened while no `netd` ran, which on this wire is nothing, since no
-  frame passes without one. What ended by its time is dropped before anyone is told of it, and a
+* **What it cannot say**: what happened while no `netd` ran. No frame passes then, so nothing the server
+  said is missed. What the Linux side said is lost on its way: a RELEASE or a DECLINE of then reaches
+  neither the server nor the next `netd`, so the units keep that address until the lease ends. What ended by its time is dropped before anyone is told of it, and a
   record of another card's MAC is none.
 
 ## 6. Requirements (ids to be reserved before code)
@@ -428,7 +439,7 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
     tags each `PART` or `UNIT`, and `netd` takes a `UNIT` end only with the kernel's `FXSP`,
     otherwise as nothing: the units stay unserved after a `netd` restart until the machine boots
     again, the accepted MVP limit. The declaration as an immutable property of the endpoint is the
-    later item change.
+    later item change. **Since 2027-01-02 they are served**: the last entry below.
   * **NET.8's queued-frame control**: a frame queued on the old ring never reaching the new unit;
     owner d11p, a `netd` host harness or a row step that holds a frame across the restart.
   * **§7 step 5** (a raw-socket Linux program sending from port 7 reaches nothing) **and step 2's
@@ -451,4 +462,5 @@ NATIVE-SERVICES §11.1 now prices NS-6a.
   2026-12-11. The row: one TCP connection of a client's to the echo unit, answered before and after
   `netd`'s end, with a day's lease, the ring in the memory the unit had. The
   rule of who is answered where is a value, `ferrix-netswitch`'s `talk.rs`, and its host test ends
-  either side at each message between them, in every order.
+  either side at each message between them, up to three times, in every order; it refuses no write and
+  runs out of no memory.

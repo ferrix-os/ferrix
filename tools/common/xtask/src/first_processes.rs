@@ -1074,8 +1074,10 @@ fn restarted_netd(
 const UNIT_UP: &str = "service-echo  up at";
 /// `devmgr`'s line when `netd` ended and was started again.
 const RESTARTED: &str = "devmgr   netd ended: started again";
-/// What the next `netd` says of the address it found and of the unit's ring, and the unit.
-const KEPT_LINES: [&str; 3] = [
+/// What the next `netd` says of the unit's declaration (`L.object.397`), of the address it
+/// found and of the unit's ring, and the unit.
+const KEPT_LINES: [&str; 4] = [
+    "netd     unit 0 (row 3) declared by the kernel: 1 TCP",
     "netd     the last netd kept the machine's address: IPv4 true",
     "netd     unit 0 goes on: a ring in the memory it had",
     "service-echo  the ring is in the memory it had",

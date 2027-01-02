@@ -22,7 +22,7 @@ use ferrix_blkclient::{Mapped, Shared, held_mapping};
 use ferrix_devmgr_proto::{CORE_BYTES, CoreOpen, CoreOpened, CorePublished};
 use ferrix_native_abi::handle::Handle;
 use ferrix_native_abi::nr;
-use ferrix_native_abi::rights::{Requested, Rights};
+use ferrix_native_abi::rights::{Requested, Rights, UNIT_NET_RIGHTS};
 use ferrix_native_abi::signals::Signals;
 use ferrix_netring::control::{
     CONTROL_RIGHTS, HELLO_RIGHTS, Hello, Interface, MAX_MESSAGE, Message, PORT_RIGHTS, Refusal,
@@ -34,6 +34,7 @@ use ferrix_netring::layout::{Op, Status, Submission};
 use ferrix_netring::{RingMemory, Wait};
 use ferrix_netswitch::kept::{self, Known as Addresses};
 use ferrix_netswitch::lease::Event as LeaseEvent;
+use ferrix_netswitch::slots::Slots;
 use ferrix_netswitch::steer::{Dropped, FromWire};
 use ferrix_netswitch::talk::{self, Does, End, Heard};
 use ferrix_netswitch::{MAX_PORTS, Ports, Route, Switch};
@@ -74,6 +75,12 @@ const MAX_UNITS: u64 = ferrix_netswitch::steer::MAX_UNITS as u64;
 const UNIT_NAME: &[u8] = b"eth0";
 /// How many dropped frames are said, the rest only counted.
 const SAID_DROPS: u64 = 16;
+/// How many lines are said of what a unit or a partition can repeat.
+const SAID_LINES: u64 = 64;
+const _: () = assert!(
+    ferrix_netswitch::slots::MOST == ferrix_netring::layout::MAX_ENTRIES as usize,
+    "room for each slot of the largest ring"
+);
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// A ring's memory, in the net ring's trait.
@@ -133,7 +140,9 @@ struct Partition {
     data: Shared,
     bell: Port<Kernel>,
     /// Receive slots its core has given, waiting for a frame.
-    empty: Vec<u32>,
+    empty: Slots,
+    /// Whether its other side broke the ring, and that was said.
+    broke: bool,
     slot_bytes: usize,
     /// Kept: the mappings are this ring's for the partition's life.
     _owned: Owned,
@@ -188,7 +197,8 @@ impl Offer {
             ring: self.ring,
             data: self.data,
             bell,
-            empty: Vec::with_capacity(self.entries as usize),
+            empty: Slots::new(self.entries),
+            broke: false,
             slot_bytes: self.slot_bytes,
             _owned: self.owned,
             mapped: self.mapped,
@@ -243,6 +253,8 @@ struct Netd {
     records: u64,
     /// Frames dropped by the steering table's rules.
     drops: u64,
+    /// Lines said of what a unit or a partition can bring about again and again.
+    lines: core::cell::Cell<u64>,
     /// The steering table, from the units' declarations alone, once the wire's MAC is known.
     steering: Option<ferrix_netswitch::steer::Steering>,
     /// Room for a unit's message too large to be one of a unit's, taken once at the first
@@ -464,9 +476,6 @@ impl Netd {
             return;
         };
         let known = Addresses { four, six };
-        let Some(wire) = self.interface.map(|hello| hello.interface.mac) else {
-            return;
-        };
         if self.wrote == Some(known) {
             return;
         }
@@ -474,7 +483,7 @@ impl Netd {
         // does not take the next turn's either.
         self.wrote = Some(known);
         self.records = self.records.saturating_add(1);
-        if !kept::put(self.records, wire, &known, |at, bytes| {
+        if !kept::put(self.records, &known, |at, bytes| {
             self.page.write(bytes, at as u64).is_ok()
         }) {
             ferrix_rt::notice!("netd     the machine's address could not be kept");
@@ -554,7 +563,9 @@ impl Netd {
         let control = (got.handles == 1)
             .then(|| Channel::from_owned(OwnedHandle::from_raw(Kernel, handles[0])));
         let Some(port) = self.asked.get_mut(index).and_then(Option::take) else {
-            ferrix_rt::notice!("netd     partition {index}'s cores answered what nobody asked");
+            if self.may_say() {
+                ferrix_rt::notice!("netd     partition {index}'s cores answered what nobody asked");
+            }
             return;
         };
         let opened = CoreOpened::decode(bytes.get(..got.bytes).unwrap_or(&[]))
@@ -563,7 +574,10 @@ impl Netd {
         let offer = opened.and_then(|control| self.offer_partition(port, control));
         match offer {
             Some(offer) => self.offers.set(port, offer),
-            None => ferrix_rt::notice!("netd     port {port} took no interface"),
+            None if self.may_say() => {
+                ferrix_rt::notice!("netd     port {port} took no interface");
+            }
+            None => {}
         }
         self.ask_next(index);
     }
@@ -587,7 +601,7 @@ impl Netd {
         };
         let mac = self.switch?.mac(port)?;
         let rights = VMO_RIGHTS;
-        let room = Netd::make_room(&hello)?;
+        let room = self.make_room(&hello)?;
         let offer = self.offer_ring(control, &hello, To { mac, name, rights }, room)?;
         let _ = offer.control.wait_async(
             &self.port,
@@ -705,16 +719,17 @@ impl Netd {
 
     /// A ring's memory and its data's, made here, charged here, bounded by the wire's own
     /// ring: as many entries, as many bytes a slot.
-    fn make_room(hello: &Hello) -> Option<Room> {
+    fn make_room(&self, hello: &Hello) -> Option<Room> {
         let (ring_bytes, data_bytes) = (RING_BYTES, data_bytes(hello));
         let ring_vmo: Vmo<Kernel> = vmo::create(Kernel, ring_bytes).ok()?;
         let data_vmo: Vmo<Kernel> = vmo::create(Kernel, data_bytes).ok()?;
         let ring_at = ring_vmo
             .map(None, ring_bytes, Protection::ReadWrite, 0)
             .ok()?;
-        let data_at = data_vmo
-            .map(None, data_bytes, Protection::ReadWrite, 0)
-            .ok()?;
+        let Ok(data_at) = data_vmo.map(None, data_bytes, Protection::ReadWrite, 0) else {
+            let _ = self.space.unmap(ring_at, ring_bytes);
+            return None;
+        };
         Some(Room {
             // SAFETY: mapped above for the ring's life, and this the only name here.
             ring: unsafe { Shared::from_raw(ring_at, ring_bytes) },
@@ -782,7 +797,7 @@ impl Netd {
             if length > partition.slot_bytes {
                 continue;
             }
-            let Some(slot) = partition.empty.pop() else {
+            let Some(slot) = partition.empty.take() else {
                 continue;
             };
             let at = slot as usize * partition.slot_bytes;
@@ -879,7 +894,7 @@ impl Netd {
         }
     }
 
-    /// One partition's turn, up to the budget.
+    /// One partition's turn, up to the budget. False when its ring broke, once.
     fn turn_partition(&mut self, index: usize) -> bool {
         let mut taken = [Submission {
             slot: 0,
@@ -890,14 +905,14 @@ impl Netd {
             return true;
         };
         let Ok(consumed) = partition.side.take(&mut partition.ring, &mut taken) else {
-            return false;
+            return core::mem::replace(&mut partition.broke, true);
         };
         for one in taken.iter().take(consumed.taken) {
             let Some(partition) = self.partitions.get_mut(index) else {
                 return true;
             };
             if one.op == Op::Receive {
-                partition.empty.push(one.slot);
+                let _ = partition.empty.give(one.slot);
                 continue;
             }
             let slot_bytes = partition.slot_bytes;
@@ -976,6 +991,50 @@ impl Netd {
         }
     }
 
+    /// `ADDRESS_SIX` for `known` on unit `unit`'s channel.
+    fn tell_unit_six(
+        &self,
+        unit: usize,
+        control: &Channel<Kernel>,
+        known: Option<ferrix_netswitch::six::Known>,
+    ) {
+        if control
+            .write(&ferrix_netswitch::unit::Six(known).encode())
+            .is_err()
+            && self.may_say()
+        {
+            ferrix_rt::notice!("netd     unit {unit} was not told the IPv6 address");
+        }
+    }
+
+    /// `ADDRESS` for `lease`, or `ADDRESS_GONE`, on unit `unit`'s channel.
+    fn tell_unit(
+        &self,
+        unit: usize,
+        control: &Channel<Kernel>,
+        lease: Option<ferrix_netswitch::lease::Lease>,
+    ) {
+        use ferrix_netswitch::unit::Said;
+        let said = match lease {
+            Some(lease) => Said::Address {
+                address: lease.address,
+                prefix: lease.prefix,
+                router: lease.router.unwrap_or([0; 4]),
+            },
+            None => Said::Gone,
+        };
+        if control.write(&said.encode()).is_err() && self.may_say() {
+            ferrix_rt::notice!("netd     unit {unit} could not be told its address");
+        }
+    }
+
+    /// Whether one more line may be said of what a unit or a partition can bring about as
+    /// often as it likes: the first few are, as of the frames dropped.
+    fn may_say(&self) -> bool {
+        self.lines.set(self.lines.get().saturating_add(1));
+        self.lines.get() <= SAID_LINES
+    }
+
     /// A frame dropped, counted and, the first few, said.
     fn dropped(&mut self, unit: Option<usize>, why: Dropped) {
         self.drops = self.drops.saturating_add(1);
@@ -996,7 +1055,7 @@ impl Netd {
         if length > ring.slot_bytes {
             return;
         }
-        let Some(slot) = ring.empty.pop() else {
+        let Some(slot) = ring.empty.take() else {
             return;
         };
         if ring.data.copy_in(slot as usize * ring.slot_bytes, frame) {
@@ -1007,7 +1066,8 @@ impl Netd {
     }
 
     /// One unit's turn, up to the budget: its frames to the wire, each held to the
-    /// steering table's rules with the lease held now (§3, NET.1-NET.3).
+    /// steering table's rules with the lease held now (§3, NET.1-NET.3). False when its ring
+    /// broke, once.
     fn turn_unit(&mut self, unit: usize) -> bool {
         let mut taken = [Submission {
             slot: 0,
@@ -1018,14 +1078,14 @@ impl Netd {
             return true;
         };
         let Ok(consumed) = ring.side.take(&mut ring.ring, &mut taken) else {
-            return false;
+            return core::mem::replace(&mut ring.broke, true);
         };
         for one in taken.iter().take(consumed.taken) {
             let Some(ring) = self.units.get_mut(unit).and_then(|unit| unit.ring.as_mut()) else {
                 return true;
             };
             if one.op == Op::Receive {
-                ring.empty.push(one.slot);
+                let _ = ring.empty.give(one.slot);
                 continue;
             }
             let slot_bytes = ring.slot_bytes;
@@ -1094,7 +1154,7 @@ impl Netd {
         self.told_six = known;
         for (index, unit) in self.units.iter().enumerate() {
             if unit.ring.is_some() {
-                tell_unit_six(index, unit.control(), known);
+                self.tell_unit_six(index, unit.control(), known);
             }
         }
     }
@@ -1103,7 +1163,7 @@ impl Netd {
     fn tell_units(&self, lease: Option<ferrix_netswitch::lease::Lease>) {
         for (index, unit) in self.units.iter().enumerate() {
             if unit.ring.is_some() {
-                tell_unit(index, unit.control(), lease);
+                self.tell_unit(index, unit.control(), lease);
             }
         }
     }
@@ -1213,9 +1273,14 @@ impl Netd {
             KEY_UNIT_TALK + unit as u64,
         );
         let again = ferrix_netswitch::unit::Said::Again.encode();
-        if port.pair.write_with(&again, [far.into_owned()]).is_ok() {
+        // As the pair's own end is given a unit: it cannot be made two (`L.object.396`).
+        let far = far
+            .into_owned()
+            .replace(Requested::Exactly(UNIT_NET_RIGHTS))
+            .ok();
+        if far.is_some_and(|far| port.pair.write_with(&again, [far]).is_ok()) {
             port.talk = Some(near);
-        } else {
+        } else if self.may_say() {
             ferrix_rt::notice!("netd     unit {unit} could not be told of this netd");
         }
     }
@@ -1258,9 +1323,9 @@ impl Netd {
             rights: VMO_RIGHTS | Rights::DUPLICATE,
         };
         let offer = given
-            .or_else(|| Netd::make_room(&hello))
+            .or_else(|| self.make_room(&hello))
             .and_then(|room| self.offer_ring(Channel::from_owned(control), &hello, to, room));
-        if offer.is_none() {
+        if offer.is_none() && self.may_say() {
             ferrix_rt::notice!("netd     unit {unit} could be offered no ring");
         }
         if let Some(port) = self.units.get_mut(unit) {
@@ -1283,22 +1348,25 @@ impl Netd {
         if self.rings_taken == 2 {
             self.second_ring = Some(now());
         }
-        if kept {
-            ferrix_rt::notice!("netd     unit {unit} goes on: a ring in the memory it had");
-        } else {
-            ferrix_rt::notice!(
-                "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
-            );
+        // It can say `UNIT_HELLO` as often as it likes.
+        if self.may_say() {
+            if kept {
+                ferrix_rt::notice!("netd     unit {unit} goes on: a ring in the memory it had");
+            } else {
+                ferrix_rt::notice!(
+                    "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
+                );
+            }
         }
         let lease = self
             .follower
             .as_ref()
             .and_then(ferrix_netswitch::lease::Follower::lease);
         if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
-            tell_unit(unit, port.control(), Some(lease));
+            self.tell_unit(unit, port.control(), Some(lease));
         }
         if let (Some(known), Some(port)) = (self.told_six, self.units.get(unit)) {
-            tell_unit_six(unit, port.control(), Some(known));
+            self.tell_unit_six(unit, port.control(), Some(known));
         }
     }
 
@@ -1591,6 +1659,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
         records: 0,
         follower: None,
         drops: 0,
+        lines: core::cell::Cell::new(0),
         drain: Vec::new(),
     };
     ferrix_rt::notice!(
@@ -1619,40 +1688,6 @@ impl UnitPort {
     /// Where this `netd` and the unit talk.
     fn control(&self) -> &Channel<Kernel> {
         self.talk.as_ref().unwrap_or(&self.pair)
-    }
-}
-
-/// `ADDRESS_SIX` for `known` on unit `unit`'s channel.
-fn tell_unit_six(
-    unit: usize,
-    control: &Channel<Kernel>,
-    known: Option<ferrix_netswitch::six::Known>,
-) {
-    if control
-        .write(&ferrix_netswitch::unit::Six(known).encode())
-        .is_err()
-    {
-        ferrix_rt::notice!("netd     unit {unit} was not told the IPv6 address");
-    }
-}
-
-/// `ADDRESS` for `lease`, or `ADDRESS_GONE`, on unit `unit`'s channel.
-fn tell_unit(
-    unit: usize,
-    control: &Channel<Kernel>,
-    lease: Option<ferrix_netswitch::lease::Lease>,
-) {
-    use ferrix_netswitch::unit::Said;
-    let said = match lease {
-        Some(lease) => Said::Address {
-            address: lease.address,
-            prefix: lease.prefix,
-            router: lease.router.unwrap_or([0; 4]),
-        },
-        None => Said::Gone,
-    };
-    if control.write(&said.encode()).is_err() {
-        ferrix_rt::notice!("netd     unit {unit} could not be told its address");
     }
 }
 

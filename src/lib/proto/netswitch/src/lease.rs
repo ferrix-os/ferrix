@@ -137,6 +137,11 @@ impl Follower {
         }
     }
 
+    /// The hardware address of the client followed.
+    pub(crate) const fn wire(&self) -> Mac {
+        self.wire
+    }
+
     /// Write it for the next `netd` ([`crate::kept`]); its wire is the record's.
     pub(crate) fn put(&self, out: &mut Out<'_>) {
         out.put(&[u8::from(self.lease.is_some())]);

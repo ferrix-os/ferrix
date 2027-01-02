@@ -35,14 +35,16 @@ pub struct Known {
 }
 
 /// Keep `known` as record number `number`, one past the last's ([`read`] says it, and it
-/// begins at 1), for the wire whose MAC is `wire`, by `write`, which writes bytes at an
-/// offset of the page and says whether it did. Whether all of it was kept.
-pub fn put(
-    number: u64,
-    wire: Mac,
-    known: &Known,
-    mut write: impl FnMut(usize, &[u8]) -> bool,
-) -> bool {
+/// begins at 1), by `write`, which writes bytes at an offset of the page and says whether it
+/// did. Whether all of it was kept: nothing of two followers of different wires is.
+///
+/// The record is of the wire the followers follow, whichever card the machine has now: what
+/// one card was given is never another's (NET.7).
+pub fn put(number: u64, known: &Known, mut write: impl FnMut(usize, &[u8]) -> bool) -> bool {
+    let wire = known.four.wire();
+    if wire != known.six.wire() {
+        return false;
+    }
     let mut record = [0_u8; RECORD - NUMBER];
     let mut out = Out {
         room: &mut record,

@@ -2,7 +2,7 @@
 
 use crate::kept::{BYTES, Known, put, read};
 use crate::lease::{self, Event};
-use crate::{Mac, recorded_tests as four, six, six_tests};
+use crate::{recorded_tests as four, six, six_tests};
 
 /// A `netd`'s page, and its end after so many writes.
 struct Page {
@@ -18,8 +18,8 @@ impl Page {
         }
     }
 
-    fn put(&mut self, number: u64, wire: Mac, known: &Known) -> bool {
-        put(number, wire, known, |at, bytes| {
+    fn put(&mut self, number: u64, known: &Known) -> bool {
+        put(number, known, |at, bytes| {
             let Some(left) = self.writes.checked_sub(1) else {
                 return false;
             };
@@ -53,10 +53,24 @@ fn what_is_kept_reads_back_whole() {
     for (wire, known) in [(four::WIRE, leased()), (six_tests::WIRE, addressed())] {
         let mut page = Page::new();
         assert_eq!(read(&page.bytes, wire), None, "a page nobody wrote");
-        assert!(page.put(1, wire, &known));
+        assert!(page.put(1, &known));
         assert_eq!(read(&page.bytes, wire), Some((1, known)));
         assert_eq!(read(&page.bytes, [9; 6]), None, "another card's");
     }
+}
+
+/// NET.7: a record is of the card whose client was followed, so that another card in its
+/// place, which one `netd` may see, does not hand it what the first was given.
+#[test]
+fn what_one_card_was_given_is_kept_as_that_cards() {
+    let mut page = Page::new();
+    let mut mixed = leased();
+    mixed.six = six::Follower::new([9; 6]);
+    assert!(!page.put(1, &mixed), "two cards' in one record");
+    assert_eq!(page.bytes, [0; BYTES]);
+    assert!(page.put(1, &leased()));
+    assert!(read(&page.bytes, four::WIRE).is_some());
+    assert_eq!(read(&page.bytes, [9; 6]), None);
 }
 
 #[test]
@@ -64,7 +78,7 @@ fn an_answer_to_a_question_the_last_netd_carried_is_taken() {
     let mut known = leased();
     assert_eq!(known.four.from_client(four::RENEW), Event::Nothing);
     let mut page = Page::new();
-    assert!(page.put(1, four::WIRE, &known));
+    assert!(page.put(1, &known));
     let (_, mut next) = read(&page.bytes, four::WIRE).expect("what was kept");
     assert!(
         matches!(
@@ -80,7 +94,7 @@ fn an_answer_to_a_question_the_last_netd_carried_is_taken() {
         six: follower,
         ..addressed()
     };
-    assert!(page.put(2, six_tests::WIRE, &asked));
+    assert!(page.put(2, &asked));
     let (_, mut next) = read(&page.bytes, six_tests::WIRE).expect("what was kept");
     assert_eq!(next.six.known(), None);
     next.six
@@ -94,7 +108,7 @@ fn an_answer_to_a_question_the_last_netd_carried_is_taken() {
 #[test]
 fn what_ended_meanwhile_is_no_address() {
     let mut page = Page::new();
-    assert!(page.put(1, four::WIRE, &leased()));
+    assert!(page.put(1, &leased()));
     let (_, mut next) = read(&page.bytes, four::WIRE).expect("what was kept");
     assert_eq!(next.four.tick(3), Event::Nothing);
     assert!(matches!(next.four.tick(4), Event::Gone(_)));
@@ -110,10 +124,10 @@ fn a_netd_that_ends_while_it_keeps_leaves_the_last_record() {
         for writes in 0..3 {
             let mut page = Page::new();
             for before in 1..number {
-                assert!(page.put(before, four::WIRE, &first));
+                assert!(page.put(before, &first));
             }
             page.writes = writes;
-            assert!(!page.put(number, four::WIRE, &second));
+            assert!(!page.put(number, &second));
             assert_eq!(
                 read(&page.bytes, four::WIRE),
                 Some((number - 1, first)),
@@ -127,7 +141,7 @@ fn a_netd_that_ends_while_it_keeps_leaves_the_last_record() {
 #[test]
 fn a_record_with_anything_else_in_it_is_none() {
     let mut page = Page::new();
-    assert!(page.put(1, four::WIRE, &leased()));
+    assert!(page.put(1, &leased()));
     // The record's magic, its wire, what says a lease is there, its prefix, its last byte.
     for (at, byte) in [(520, b'Z'), (524, 1), (530, 2), (535, 33), (BYTES - 1, 1)] {
         let mut broken = page.bytes;

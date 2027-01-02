@@ -27,6 +27,7 @@ mod recorded_tests;
 pub mod six;
 #[cfg(test)]
 mod six_tests;
+pub mod slots;
 pub mod steer;
 #[cfg(test)]
 mod steer_tests;
