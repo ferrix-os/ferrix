@@ -868,9 +868,12 @@ fn run() -> Result<()> {
         return parallel::run(command, &args);
     }
 
-    boot_options::set_command(command);
+    boot_options::set_command(command, &args.kernel_options);
     match task::find(TASKS, command) {
-        Some(task) => (task.run)(command, &args),
+        Some(task) => {
+            (task.run)(command, &args)?;
+            boot_options::all_carried()
+        }
         None => Err(Error::new(format!(
             "unknown command `{command}`\n\n{}",
             usage()

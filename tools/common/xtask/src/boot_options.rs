@@ -30,7 +30,7 @@
 //! kernel prints, `cmdline <words> (from ...)`, holds every source; judging it in
 //! the boot's watcher is owed (M1's "every source").
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use crate::flags::{Profile, Value};
 use crate::paths::{self, Arch};
@@ -43,9 +43,50 @@ const TABLE: &str = "tools/common/data/boot-option-exceptions.toml";
 /// an exception is keyed on.
 static COMMAND: OnceLock<String> = OnceLock::new();
 
-/// Name the command this run carries out.
-pub(crate) fn set_command(command: &str) {
+/// The words `--kernel-option` gave this run that no image written so far carries, and whether
+/// one was written at all.
+static OWED: Mutex<(Vec<String>, bool)> = Mutex::new((Vec::new(), false));
+
+/// Name the command this run carries out, and the kernel options it was given.
+pub(crate) fn set_command(command: &str, given: &[String]) {
     let _ = COMMAND.set(command.to_owned());
+    if let Ok(mut owed) = OWED.lock() {
+        *owed = (given.to_vec(), false);
+    }
+}
+
+/// The words of `owed` that an image's `line` leaves out.
+fn left_out(owed: &[String], line: &str) -> Vec<String> {
+    owed.iter()
+        .filter(|word| {
+            !line
+                .split_whitespace()
+                .any(|carried| carried == word.as_str())
+        })
+        .cloned()
+        .collect()
+}
+
+/// Hold a run that went well to the kernel options it was given. A command that writes its
+/// images with a line of its own would otherwise run its row without them and say nothing
+/// (ledger 12898, R1). One image that carries a word is enough: a command may write others
+/// of its own beside it (`test-shell` does), so this is asked when it has ended.
+///
+/// # Errors
+///
+/// Images were written, and a word is in none of them.
+pub(crate) fn all_carried() -> Result<()> {
+    let (words, written) = OWED
+        .lock()
+        .map_or_else(|_| Default::default(), |owed| owed.clone());
+    if !written || words.is_empty() {
+        return Ok(());
+    }
+    Err(Error::new(format!(
+        "--kernel-option {}: no image of this command carried it, so what ran is not what was \
+         asked for",
+        words.join(" ")
+    )))
 }
 
 /// One line of the table: a word outside `profile`'s set that `tests` may carry on
@@ -347,11 +388,15 @@ pub(crate) fn verdict(
 /// A word outside the set that nothing excepts, above level `none`; the table or a
 /// profile unreadable, or the table breaking its own rules.
 pub(crate) fn judge(arch: Arch, cmdline: Option<&str>, defaults: Option<&str>) -> Result<()> {
+    let line = format!("{} {}", cmdline.unwrap_or(""), defaults.unwrap_or(""));
+    if let Ok(mut owed) = OWED.lock() {
+        let words = left_out(&owed.0, &line);
+        *owed = (words, true);
+    }
     let resolved = crate::flags::this_run()?;
     if resolved.profile == "none" {
         return Ok(());
     }
-    let line = format!("{} {}", cmdline.unwrap_or(""), defaults.unwrap_or(""));
     if line.trim().is_empty() {
         return Ok(());
     }
@@ -374,6 +419,17 @@ pub(crate) fn judge(arch: Arch, cmdline: Option<&str>, defaults: Option<&str>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kernel_option_is_owed_until_one_image_carries_it() {
+        let given = ["ferrix.root=tmpfs".to_owned(), "nosmp".to_owned()];
+        assert_eq!(left_out(&given, " "), given);
+        assert_eq!(left_out(&given, "ferrix.root=tmpfss"), given);
+        let owed = left_out(&given, "ferrix.root=tmpfs quiet");
+        assert_eq!(owed, ["nosmp"]);
+        // A second image, of the command's own, carries the other alone.
+        assert!(left_out(&owed, "nosmp").is_empty());
+    }
 
     fn set(entries: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
         entries
