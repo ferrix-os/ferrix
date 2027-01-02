@@ -49,8 +49,6 @@ static HEAP: Heap = Heap::new();
 /// What the kernel handed over: the boot page's address.
 static BOOT: AtomicU64 = AtomicU64::new(0);
 
-/// The first thread's first Rust frame: `rt`'s `_start` calls it with the first
-/// argument register, the boot page.
 /// linuxd's dispatch by name: see `restricted`'s declarations.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.ferrix_straight")]
@@ -80,10 +78,14 @@ fn ferrix_lift_dispatching() -> bool {
     syscall::seccomp::dispatching()
 }
 
+/// The first thread's first Rust frame: `rt`'s `_start` calls it with the first
+/// argument register, the boot page the kernel mapped, or the channel a starter wrote it
+/// on (`docs/microkernel/NINIT.md` §3.3): a handle's number, which no page's address is.
 #[unsafe(no_mangle)]
 extern "C" fn ferrix_rt_start(boot: usize) -> ! {
+    let boot = own_page(boot);
     BOOT.store(boot as u64, Ordering::Release);
-    // SAFETY: the kernel mapped a boot page here, and it stays.
+    // SAFETY: linuxd's own copy of the boot page (`own_page`), written and never again.
     let page = unsafe { &*(boot as *const BootPage) };
     if page.magic != BOOT_MAGIC {
         ferrix_rt::exit(2);
@@ -114,6 +116,70 @@ extern "C" fn ferrix_rt_start(boot: usize) -> ! {
     unsafe { arch::onto_stack(top, on_its_stack) }
 }
 
+/// The boot page, copied here to stay, whoever this was started by, its handles' numbers
+/// this region's: its address.
+///
+/// The log's and the console's handle are narrowed first of all to what linuxd does with
+/// them: as they come they can be handed on, which is for a starter (`docs/microkernel/
+/// NINIT.md` §3.4), and no Linux program may hold either (`L.object.324`).
+fn own_page(boot: usize) -> usize {
+    use ferrix_native_abi::asked::{Numbers, PAGE_BYTES};
+    use ferrix_native_abi::rights::{Requested, Rights};
+
+    #[repr(C, align(4096))]
+    struct Page(core::cell::UnsafeCell<[u8; PAGE_BYTES]>);
+    // SAFETY: written below, before this program has a second thread, and only read after.
+    unsafe impl Sync for Page {}
+    static PAGE: Page = Page(core::cell::UnsafeCell::new([0; PAGE_BYTES]));
+
+    // SAFETY: this program has one thread yet, and no other reference to it.
+    let page = unsafe { &mut *PAGE.0.get() };
+    let given = if let Ok(channel) = u32::try_from(boot) {
+        from_a_starter(Handle(channel), page)
+    } else {
+        // SAFETY: the kernel mapped a boot page here, whole.
+        page.copy_from_slice(unsafe { &*(boot as *const [u8; PAGE_BYTES]) });
+        Some(ferrix_linux_start::given(page))
+    };
+    let Some(given) = given else {
+        ferrix_rt::exit(6);
+    };
+    // One that cannot be narrowed is not kept: closed, and no log or console then.
+    let narrowed = |number: u32, rights| {
+        if number == 0 {
+            return 0;
+        }
+        OwnedHandle::from_raw(Kernel, Handle(number))
+            .replace(Requested::Exactly(rights))
+            .map_or(0, |handle| handle.into_raw().0)
+    };
+    let given = Numbers {
+        debug_log: narrowed(given.debug_log, Rights::WRITE),
+        console: narrowed(given.console, Rights::READ),
+        ..given
+    };
+    *page = ferrix_linux_start::written(page, &given);
+    // `BOOT` holds its address, and each reader makes a pointer of that again.
+    page.as_ptr().expose_provenance()
+}
+
+/// What a starter wrote on `channel` into `page`, and the numbers its handles have in this
+/// region's table. One message, whole, or `None`.
+fn from_a_starter(
+    channel: Handle,
+    page: &mut [u8; ferrix_native_abi::asked::PAGE_BYTES],
+) -> Option<ferrix_native_abi::asked::Numbers> {
+    let channel: ferrix_native::channel::Channel<Kernel> =
+        ferrix_native::channel::Channel::from_owned(OwnedHandle::from_raw(Kernel, channel));
+    let mut handles = [Handle::INVALID; ferrix_linux_start::MOST_HANDLES];
+    let got = channel.read(page, &mut handles).ok()?;
+    if got.bytes != page.len() {
+        return None;
+    }
+    let marked = ferrix_linux_start::given(page);
+    ferrix_linux_start::taken(&marked, handles.get(..got.handles)?)
+}
+
 extern "C" fn on_its_stack() -> ! {
     sched::on_task_stacks();
     served(0);
@@ -126,7 +192,7 @@ extern "C" fn on_its_stack() -> ! {
 fn arena() -> Result<(), &'static str> {
     // With room above it, for the pages of VMOs drivers hand over (`bridge`).
     const ARENA_AT: usize = 0x7400_0000_0000;
-    // SAFETY: the boot page, as in `ferrix_rt_start`.
+    // SAFETY: linuxd's own copy of the boot page, as in `ferrix_rt_start`.
     let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
     let arena_bytes = usize::try_from(page.given.frames)
         .ok()
@@ -245,12 +311,13 @@ impl Archive {
     reason = "linuxd's bring-up is one order of steps, as the kernel's `kmain`"
 )]
 fn served(_argument: usize) {
-    // SAFETY: the kernel mapped a boot page here, and it stays.
+    // SAFETY: linuxd's own copy of the boot page (`own_page`), written and never again.
     let page = unsafe { &*(BOOT.load(Ordering::Acquire) as *const BootPage) };
     let start = core::ptr::from_ref(page)
         .cast::<u8>()
         .wrapping_add(COMMAND_LINE_AT);
-    // SAFETY: the kernel wrote this many bytes of the boot page, from a `str`.
+    // SAFETY: inside linuxd's copy of the boot page; the kernel wrote this many bytes of it,
+    // from a `str`.
     let command_line =
         unsafe { core::slice::from_raw_parts(start, page.command_line_bytes as usize) };
     // SAFETY: from a `str`, as above.
@@ -266,8 +333,11 @@ fn served(_argument: usize) {
     ferrix_kernel_core::smp::set_processors(page.processors as usize);
     match ferrix_kernel_core::lift::core::calls_check::run(
         Handle(page.given.job),
-        Handle(sys::arena::writable_handle()),
-        Handle(sys::arena::executable_handle()),
+        (
+            Handle(sys::arena::writable_handle()),
+            Handle(sys::arena::executable_handle()),
+        ),
+        (Handle(page.given.debug_log), Handle(page.given.console)),
     ) {
         Ok(held) => console::write(format_args!("  lift-calls {held} refusals held\n")),
         Err(why) => console::write(format_args!("  lift-calls FAILED: {why}\n")),
@@ -282,7 +352,7 @@ fn served(_argument: usize) {
             ferrix_native_abi::lift::DEVICES_AT
                 + index * ferrix_native_abi::lift::DeviceFact::BYTES,
         );
-        // SAFETY: inside the boot page, which the kernel mapped here and stays.
+        // SAFETY: inside linuxd's own copy of the boot page, which stays.
         let bytes = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::DeviceFact::BYTES]>() };
         ferrix_native_abi::lift::DeviceFact::from_bytes(bytes)
     }));
@@ -295,7 +365,7 @@ fn served(_argument: usize) {
     let start = core::ptr::from_ref(page)
         .cast::<u8>()
         .wrapping_add(ferrix_native_abi::lift::RESERVED_AT);
-    // SAFETY: inside the boot page, which the kernel mapped here and stays.
+    // SAFETY: inside linuxd's own copy of the boot page, which stays.
     let table = unsafe { &*start.cast::<[u8; ferrix_native_abi::lift::RESERVED_BYTES]>() };
     let spans = ferrix_native_abi::lift::reserved_spans(table);
     let reserved = spans.clone().count();

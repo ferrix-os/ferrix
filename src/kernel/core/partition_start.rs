@@ -65,6 +65,8 @@ struct Made<'a> {
     name: Name<'a>,
     job: Arc<Job>,
     region: Arc<Region>,
+    /// The debug log's number in its table.
+    log: u32,
     at: EntryPoint,
 }
 
@@ -199,11 +201,18 @@ fn make<'a>(asked: Asked<'a>, index: usize, apart: bool) -> Result<Made<'a>, &'s
         })
     })
     .ok_or("no initramfs")??;
+    // The first is the machine's own, where a starter may hand it on (L.object.450).
+    let to = &*region;
+    let log = match index {
+        0 => give(to, Object::DebugLog, const { LINUXD.of(Held::DebugLog) }),
+        _ => give(to, Object::DebugLog, const { FURTHER.of(Held::DebugLog) }),
+    }?;
     Ok(Made {
         asked,
         name,
         job,
         region,
+        log,
         at,
     })
 }
@@ -298,7 +307,7 @@ fn the_rest(name: Name<'_>, job: &Arc<Job>, archive_len: u64) -> Result<u64, &'s
 #[cfg(ferrix_kernel_memory = "retyped")]
 fn arena_of(name: Name<'_>, promised: u64, archive_len: u64) -> u64 {
     let arena = Reservations::arena_frames(promised);
-    let needed = mm::seal::arena_needed(archive_len);
+    let needed = ferrix_native_abi::lift::arena_needed(archive_len);
     println!("  {name} promised {promised} frames, its arena {arena}, {needed} needed");
     if mm::seal::arena_refused(arena, archive_len) {
         crate::panic::fatal!(
@@ -314,10 +323,10 @@ fn arena_of(name: Name<'_>, promised: u64, archive_len: u64) -> u64 {
 /// The arena of the rest where nothing is promised (L.object.431): `serves`, whether a file
 /// server is beside it, and `beside` what it and the manager would be promised; `archive_len`, the bytes of the root it unpacks. Beside the root it
 /// needs the frames no program's page takes and 64 MiB for the programs, as under `retyped`
-/// (`mm::seal::arena_needed`).
+/// (`ferrix_native_abi::lift::arena_needed`).
 #[cfg(not(ferrix_kernel_memory = "retyped"))]
 fn the_rest(serves: bool, beside: u64, archive_len: u64) -> u64 {
-    // The 64 MiB of `mm::seal::ARENA_WORKING_FRAMES`.
+    // The 64 MiB of `ferrix_native_abi::lift::ARENA_WORKING_FRAMES`.
     const BESIDE: u64 = ferrix_native_abi::lift::ARENA_KEPT_FRAMES + (64 << 20) / PAGE_SIZE;
     let least = serves.then_some(archive_len / PAGE_SIZE + BESIDE);
     Reservations::arena_unpromised(mm::free_frames(), beside / PAGE_SIZE, least)
@@ -344,28 +353,20 @@ impl<'a> Made<'a> {
         row: &crate::first_rows::Rows,
         given: Numbers,
     ) -> Result<Ready<'a>, &'static str> {
-        let region = &*self.region;
+        let to = &*self.region;
         let (own, job) = (Arc::clone(&self.region), Arc::clone(&self.job));
         let held = Object::Vmo(Arc::clone(&archive.0));
-        // The rights of these four are the same in every partition's row.
+        // The rights of these three are the same in every partition's row.
         let numbers = Numbers {
-            region: give(
-                region,
-                Object::Region(own),
-                const { FURTHER.of(Held::Region) },
-            )?,
-            job: give(region, Object::Job(job), const { FURTHER.of(Held::Job) })?,
-            archive: give(region, held, const { FURTHER.of(Held::Archive) })?,
-            debug_log: give(
-                region,
-                Object::DebugLog,
-                const { FURTHER.of(Held::DebugLog) },
-            )?,
+            region: give(to, Object::Region(own), const { FURTHER.of(Held::Region) })?,
+            job: give(to, Object::Job(job), const { FURTHER.of(Held::Job) })?,
+            archive: give(to, held, const { FURTHER.of(Held::Archive) })?,
+            debug_log: self.log,
             archive_bytes: archive.1,
             frames,
             ..given
         };
-        let judged = region.with_handles(|table| {
+        let judged = to.with_handles(|table| {
             row.judge(table.handles().filter_map(|(handle, rights)| {
                 table.get(handle).ok().map(|(object, _)| (object, rights))
             }))
@@ -375,15 +376,15 @@ impl<'a> Made<'a> {
         page.commit_and_write(0, 0, self.asked.page)
             .and_then(|()| page.commit_and_write(0, NUMBERS_AT, &numbers.to_bytes()))
             .map_err(|_| "its start page could not be written")?;
-        let _ = region
+        let _ = to
             .space()
             .map_object(Some(START_PAGE), PAGE_SIZE, page, 0, VmaFlags::READ)
             .map_err(|_| "its start page could not be mapped")?;
         let space = AddressSpace::new().map_err(|_| "no memory for a space")?;
         space
-            .bind_region(region.space(), self.job.quota_index())
+            .bind_region(to.space(), self.job.quota_index())
             .map_err(|_| "its space could not be bound to its region")?;
-        region.enter().map_err(|_| "its region ended")?;
+        to.enter().map_err(|_| "its region ended")?;
         let host = Bare::new(space, Arc::clone(&self.job), Some(self.region))
             .map_err(|_| "no memory for its process")?;
         Ok(Ready {

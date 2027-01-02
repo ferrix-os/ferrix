@@ -30,7 +30,13 @@ fn expect<T: core::fmt::Debug>(
 
 /// Each refusal, on `job`, a handle of the wrong kind for every call here, and
 /// `arena`, the writable arena's. The number that held, or the first that did not.
-pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'static str> {
+///
+/// `log` and `console` are linuxd's handles to both, `console` zero for none.
+pub fn run(
+    job: Handle,
+    (arena, executable): (Handle, Handle),
+    (log, console): (Handle, Handle),
+) -> Result<u32, &'static str> {
     let mask = [0_u8; ferrix_sched::WORDS * 8];
     let wrong_words = [0_u8; (ferrix_sched::WORDS + 1) * 8];
     expect(
@@ -92,6 +98,10 @@ pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'stat
         ferrix_native::region::handle_to_private(Kernel, arena, Requested::Same),
         Error::AccessDenied,
     )?;
+    own_alone(log, Rights::WRITE, "the log's handle")?;
+    if console.0 != 0 {
+        own_alone(console, Rights::READ, "the console's handle")?;
+    }
     // Asked of a kernel whose clock is the counter: a frequency, and it ticks.
     let _ = lift_calls::clock_read(Kernel, CLOCK_COUNTER_HZ)
         .map_err(|_| "CLOCK_READ, the frequency")?;
@@ -121,7 +131,18 @@ pub fn run(job: Handle, arena: Handle, executable: Handle) -> Result<u32, &'stat
     native_clone()?;
     crate::println!("  vm-max native clone isolation and lifetime ok");
     arch_prctl_answers_nosys()?;
-    Ok(20)
+    Ok(21)
+}
+
+/// linuxd's handle to what no Linux program may hold has `rights` and no more, whatever it
+/// came with (L.object.324, `docs/microkernel/NINIT.md` N3): so none can be given one.
+fn own_alone(handle: Handle, rights: Rights, what: &'static str) -> Result<(), &'static str> {
+    let (_, held) = lift_calls::object_kind(Kernel, handle).map_err(|_| what)?;
+    if held != rights.0 {
+        crate::println!("  lift-calls {what}: rights {held:#x}, and it is linuxd's alone");
+        return Err("linuxd keeps a right to hand on its log or its console");
+    }
+    Ok(())
 }
 
 /// A detached manager has no starter in linuxd. Keep the two distinct

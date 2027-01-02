@@ -128,10 +128,10 @@ comes from M8 (N.9). What a role is given today (the prose table above says what
 | `DEVMGR` | `DeviceKept` | `Self::KEPT_DEVICE_RIGHTS` | `MANY` |
 | `DEVMGR` | `Channel` | `Rights::CHANNEL` | `3` |
 | `LINUXD` | `Job` | `Rights::JOB` | `1` |
-| `LINUXD` | `DebugLog` | `Rights::WRITE` | `1` |
+| `LINUXD` | `DebugLog` | `LOG_TO_PASS_ON` | `1` |
 | `LINUXD` | `Region` | `Rights::REGION` | `1` |
 | `LINUXD` | `Archive` | `ARCHIVE` | `1` |
-| `LINUXD` | `Console` | `Rights::READ` | `1` |
+| `LINUXD` | `Console` | `Rights(Rights::READ.0 | Rights::DUPLICATE.0 | Rights::TRANSFER.0)` | `1` |
 | `LINUXD` | `Channel` | `Rights::CHANNEL` | `4` |
 | `FURTHER` | `Job` | `Rights::JOB` | `1` |
 | `FURTHER` | `DebugLog` | `Rights::WRITE` | `1` |
@@ -187,6 +187,7 @@ secret, stated.
 | partition manager | safe state: the kernel's panic path, `FX-0954`, stated as the safe state in an AoU; a clean exit takes the same path (BA.8) | the supervisor of the safety partitions is gone, and K4's channels with it; nothing else may hold their authority. On a machine with no description too, which has a manager since 2026-12-31: it supervises nothing there yet, and is to be asked for `linuxd` (`FIRST-PROCESS.md`) |
 | devmgr | its `drivers` job is killed. T0's quiesce is devmgr's own act, so the kernel does it: `disable_dma` per node, pin quarantine with no HELLO coming, bounded (BA.8). **No restart until K13**, a BACKLOG row: a line, and `linuxd` sees the channel close and its disk gone, answering `EIO` | the reference configuration "does not move to a devmgr the kernel does not start"; a kernel-driven restart is K13's row |
 | `linuxd` | `linux` job killed (its programs with it, K13's row), the `onexit` policy decides (M5-LIFT §6.4) | §3's K13: a `linuxd` that dies takes its partition's programs with it |
+| `ninit`, where the machine's row names it in `linuxd`'s place (`NINIT.md`) | the same: it is the machine's own partition. It ends with what `linuxd` ended with, a signal as 128 and its number; the record of a first process's end then names `ninit`, and a `linuxd` that faulted has its job's record (`JOB_KILLED`) besides | the partition is one, whoever of it is first |
 | a native service's unit | nothing: the manager's watch. It kills every job of the unit's service and waits until each is empty, and only then, by the rows' one restart rule, starts every unit again, each `channel` link made anew; a service with no restart left is down until the five minutes its restarts are counted in are over, and is then started again; one whose job would not empty stays down; both said on the debug log (NS-4a, ledger 11581 R1). A unit that could not be started again is said, and not tried again if the start failed before the manager had asked to hear of its end: then no packet comes, and the rest of its service runs on without it. After that point the process is killed unstarted and its end counts as any (ledger 12940, T1 (d)). **What the rate allows** (ledger 12933): a client that can end a unit ends its service 16 times in every 300 s and without end, about 4,600 times a day, each start at the same load address, and turns the audit ring over with it, which counts what it loses; and each end holds the manager, one thread, for up to the 5 s a job has to empty, with a safety partition's restart waiting behind it | a unit restarted beside what is left of its last start could reach a handle of it; the whole service is the unit of restart |
 
 The watch is a kernel task on each process's exit, with a stated stack, charged to nothing, and writes
@@ -249,7 +250,7 @@ process holds exactly its row, and none the root job.*
 | L.object.321 | each holds exactly §3's row: a test image in each role lists its handle table and each object's rights; what the manager is given once it runs is held to its row before it is sent, once | the table compared with §3 | one more handle given: *a first process holds a handle its row does not name* |
 | L.object.322 | no first process holds the root job, and devmgr no safety device | the same; DEVICES' count | the filter removed: *devmgr was handed a safety partition's device* |
 | L.object.323 | a description whose header or device table is malformed, which lists a device twice or one that is no real device, stops the boot before any process runs | `test-first-processes`: a made-up location, a shared bus, another version, a header cut short, too many devices, one twice: `FX-0953`, each by its reason | test removed: *a partition's device matches no node* |
-| L.object.324 | `DEBUG_WRITE` (0x10B0) needs `WRITE`, is bounded, is rate-limited; a Linux program has no handle | `debug_log_check`, every boot | each removed |
+| L.object.324 | `DEBUG_WRITE` (0x10B0) needs `WRITE`, is bounded, is rate-limited; the kernel gives a Linux program no handle, and the machine's partition's may be handed on, which `linuxd` gives up first of all (L.object.450, `NINIT.md` N3) | `debug_log_check`, every boot | each removed |
 | L.object.325 | the kernel reads the header and the device table alone: bad magic, another version, more than the first message carries, a table the file does not hold, an unknown flag refused; never reads past the end | host tests; the fuzz target `partition_desc`; `test-first-processes`; `check-kernel-shape.py`: no such kernel links the parser | a bound removed: *the description was read past its end* |
 | L.object.326 | `FX-0954` on the manager's death | row kills it from a test image | the watch removed: *the manager died and the machine ran on* |
 | L.object.327 | the `linux` job killed on `linuxd`'s death | the same | removed: its text |
@@ -323,6 +324,12 @@ the manager's since 2027-01-02, and so is 445, the machine's own row.
 | L.object.399 | *the manager's:* a description declaring a port twice, inside 32,768-60,999, or one of 67, 68, 546, 547, is refused as malformed, which stops the machine | the parser's host tests (`a_net_link_declares_only_what_it_may`); `test-services --net`'s planted boot case | the parser's range rule removed (`d11p-n-net5-parser`): the host test FAILED |
 | L.object.445 | *the manager's:* one row at most is the machine's own partition, an image's path and its frames or the rest, no digest; without one it is `sbin/linuxd` with the rest, and the manager says which of the two it was | `ferrix-partition-desc` host tests; `test-first-processes`: another image and a figure by the row, and an image that is not there | -- |
 | L.object.413 | with `netd`'s further ends the kernel tells `devmgr`, as its own message, how many from the first are partitions' cores, counted before any unit's end is pushed; a word it cannot form is the zero word, which `devmgr` refuses (F-147, ledger 11874) | `ferrix-native-abi`'s `the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest`; `test-services --net`'s restarted-`netd` boot: the partitions and the units the first `netd` knew, no more of either | the count planted as every end (`d11p-l1-ctl`): the unit is no unit, the row FAILED |
+
+**The machine's own partition and its starter** ([NINIT.md](NINIT.md), ledger 12935):
+
+| Id | Rule | Check | Control |
+|---|---|---|---|
+| L.object.450 | the machine's own partition alone, of those the manager asks for, is given the log and the console with `DUPLICATE` and `TRANSFER`, so that a starter in it can hand them on; a further one's log has `WRITE` alone, and it has no console | the row, held on every boot and by `check-first-rows.py`; `test-ninit` | the log given with `WRITE` alone: the starter says it could not copy a handle, the row FAILED |
 
 ## 8. The partition manager
 

@@ -338,7 +338,8 @@ impl<const EXPLICIT_BIND: bool, const RETYPED: bool> Grants<EXPLICIT_BIND, RETYP
     ]);
 }
 
-/// The first `linuxd`'s.
+/// The first `linuxd`'s, or a starter's in its place, which hands the log and the console on
+/// (L.object.450).
 pub const LINUXD: Rows = Rows(&[
     Row {
         held: Held::Job,
@@ -347,7 +348,7 @@ pub const LINUXD: Rows = Rows(&[
     },
     Row {
         held: Held::DebugLog,
-        rights: Rights::WRITE,
+        rights: LOG_TO_PASS_ON,
         most: 1,
     },
     Row {
@@ -362,7 +363,7 @@ pub const LINUXD: Rows = Rows(&[
     },
     Row {
         held: Held::Console,
-        rights: Rights::READ,
+        rights: Rights(Rights::READ.0 | Rights::DUPLICATE.0 | Rights::TRANSFER.0),
         most: 1,
     },
     Row {

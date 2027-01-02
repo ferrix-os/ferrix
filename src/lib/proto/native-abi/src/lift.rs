@@ -1,7 +1,9 @@
 //! What `linuxd` is given at its start (`docs/microkernel/M5-LIFT.md` §6).
 
+mod arena;
 mod page;
 
+pub use arena::{ARENA_LEAST_FRAMES, ARENA_WORKING_FRAMES, UNPACK_FRAMES, arena_needed};
 pub use page::{BOOT_MAGIC, BootPage, reserved_spans, reserved_table, tpm_test_published};
 
 /// `CLOCK_READ`'s question for the wall clock: whole seconds since the epoch,

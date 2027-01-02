@@ -3,6 +3,10 @@ use super::*;
 type Max = Grants<true, true>;
 type Hybrid = Grants<false, false>;
 
+/// The console's input, as the machine's own partition has it.
+const CONSOLE_TO_PASS_ON: Rights =
+    Rights(Rights::READ.0 | Rights::DUPLICATE.0 | Rights::TRANSFER.0);
+
 #[test]
 fn neither_root_nor_unknown_can_be_granted() {
     for object in [BootObject::RootJob, BootObject::Unsupported] {
@@ -21,7 +25,7 @@ fn neither_root_nor_unknown_can_be_granted() {
 
 #[test]
 fn exact_rights_and_counts() {
-    let console = (BootObject::Console, Rights::READ.0);
+    let console = (BootObject::Console, CONSOLE_TO_PASS_ON.0);
     assert!(LINUXD.judge([console].into_iter()).is_ok());
     assert!(FURTHER.judge([console].into_iter()).is_err());
     assert!(LINUXD.judge([console, console].into_iter()).is_err());
@@ -35,6 +39,25 @@ fn exact_rights_and_counts() {
             .judge([(BootObject::Vmo, Rights::READ.0)].into_iter())
             .is_err()
     );
+}
+
+/// Verifies: L.object.450
+#[test]
+fn the_machines_partition_alone_may_hand_on_its_log_and_console() {
+    let log = |rights: Rights| (BootObject::DebugLog, rights.0);
+    let console = |rights: Rights| (BootObject::Console, rights.0);
+    assert!(LINUXD.judge([log(LOG_TO_PASS_ON)].into_iter()).is_ok());
+    assert!(LINUXD.judge([log(Rights::WRITE)].into_iter()).is_err());
+    assert!(FURTHER.judge([log(Rights::WRITE)].into_iter()).is_ok());
+    assert!(FURTHER.judge([log(LOG_TO_PASS_ON)].into_iter()).is_err());
+    for rights in [Rights::READ, CONSOLE_TO_PASS_ON] {
+        assert!(FURTHER.judge([console(rights)].into_iter()).is_err());
+    }
+    for lent in [Rights::DUPLICATE, Rights::TRANSFER] {
+        assert!(
+            LINUXD.of(Held::DebugLog).contains(lent) && LINUXD.of(Held::Console).contains(lent)
+        );
+    }
 }
 
 #[test]

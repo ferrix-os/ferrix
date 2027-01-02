@@ -50,6 +50,7 @@ members = [
     "src/lib/proto/splash",
     "src/lib/proto/eventlog",
     "src/lib/proto/fileslink",
+    "src/lib/proto/linux-start",
     "src/lib/proto/tpmlink",
     "src/lib/drivers/security/tpm2",
     "src/lib/platform/description",
@@ -284,6 +285,7 @@ ferrix-fdt = { path = "src/lib/platform/fdt" }
 ferrix-smbios = { path = "src/lib/platform/smbios" }
 ferrix-splash = { path = "src/lib/proto/splash" }
 ferrix-fileslink = { path = "src/lib/proto/fileslink" }
+ferrix-linux-start = { path = "src/lib/proto/linux-start" }
 ferrix-tpmlink = { path = "src/lib/proto/tpmlink" }
 ferrix-tpm2 = { path = "src/lib/drivers/security/tpm2" }
 ferrix-frame = { path = "src/lib/kernel/frame" }

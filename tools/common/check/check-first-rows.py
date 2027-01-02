@@ -18,7 +18,7 @@ SITES = (
     "src/kernel/core/partition_start.rs",
     "src/kernel/core/discovery/devmgr.rs",
 )
-GIVING = re.compile(r"\b(give\(\s*&region|push_within\(\s*(?:&mut\s+)?(?:transfers|more)\b)")
+GIVING = re.compile(r"(?<!fn )\b(give\(|push_within\(\s*(?:&mut\s+)?(?:transfers|more)\b)")
 
 
 def tables_in_source(text: str) -> dict[str, list[tuple[str, str, str]]]:
@@ -102,6 +102,10 @@ def self_test() -> list[str]:
         ("a right wider", source, design.replace("JOB", "ALL"), good, "not in the design"),
         ("a role less", source, design + "| `B` | `Job` | `Rights::JOB` | `1` |\n", good, "in only one"),
         ("rights by hand", source, design, {"s": "give(&region, Object::DebugLog, Rights::ALL)"}, "do not come from a row"),
+        ("rights by hand, a region's reference", source, design, {"s": "give(region, Object::DebugLog, rights)"}, "do not come from a row"),
+        ("rights by hand, another's region", source, design, {"s": "give(\n    &made.region,\n    Object::DebugLog,\n    Rights::ALL,\n)"}, "do not come from a row"),
+        ("rights by hand, another's table", source, design, {"s": "give(&*regions[0], Object::DebugLog, Rights::ALL)"}, "do not come from a row"),
+        ("the function itself", source, design, {"s": "fn give(region: &Region, object: Object, rights: Rights) -> X {"}, None),
         ("borrowed transfer", source, design, {"s": "push_within(transfers, (Object::DebugLog, rights))"}, "do not come from a row"),
         ("root job", source, design, {"s": "x(Object::Job(job::root()), y)"}, "root job"),
     )

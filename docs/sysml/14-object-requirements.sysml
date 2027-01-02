@@ -4253,10 +4253,10 @@ package FerrixObjectRequirements {
         requirement <'L.object.324'> theFirstProcessesLogByHandle : ItemLowLevel {
             attribute :>> statement = "Under personality=user, DEBUG_WRITE shall need a handle of
                 the debug log with WRITE, take at most one line's bound a call and be held to the
-                writer's budget, and no Linux program shall hold such a handle: the LINUX row of
-                the first processes' tables names none.";
+                writer's budget, and the kernel shall give such a handle to no process but the first
+                ones their tables name.";
             attribute :>> criterion = "The handle and the budget are L.device.84's and 85's checks
-                (test-first-processes, native_check); the LINUX row is held by first_rows on
+                (test-first-processes, native_check); the tables are held by first_rows on
                 every personality=user boot and by check-first-rows.py against BOOT-AUTHORITY
                 section 3. Ledger 11750 N1a: item code, not the manager's.";
             attribute :>> parent = "H.DEV.13";
@@ -4559,6 +4559,20 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("boot_authority::provide", "boot_authority::try_start_manager",
                 "boot_authority::promise_for_partitions");
         }
+        // The native init (docs/microkernel/NINIT.md, ledger 12935).
+        requirement <'L.object.450'> theMachinesPartitionMayHandOnItsLogAndConsole : ItemLowLevel {
+            attribute :>> statement = "The kernel shall give the machine's own partition alone, of the partitions
+                the manager asks for, its handles of the debug log and of the console with DUPLICATE and TRANSFER,
+                so that a starter in it can hand them on; a further partition's handle of the log shall
+                carry WRITE alone, and it shall be given none of the console.";
+            attribute :>> criterion = "first_rows on every personality=user boot, which holds each partition's whole table to
+                its row, and check-first-rows.py, which holds the rows to BOOT-AUTHORITY section 3 and every grant to a row;
+                test-ninit: a starter hands both on and Linux writes lines and runs. Control: the log given with WRITE
+                alone: the starter says it could not copy a handle, and the row FAILED.";
+            attribute :>> parent = "H.DEV.13";
+            attribute :>> unit = ("partition_start::make", "partition_start::start_all",
+                "ferrix_kernel_boot_authority::Rows::judge");
+        }
         requirement <'L.object.327'> aPartitionsEndKillsItsJob : ItemLowLevel {
             attribute :>> statement = "The end of the process of a partition the manager asked for shall kill what
                 remains of that partition's job.";
@@ -4606,13 +4620,13 @@ package FerrixObjectRequirements {
             attribute :>> unit = "syscall::uaccess::UserError::from";
         }
         requirement <'L.object.343'> linuxdsPromiseIsTakenWhenTheRootIsBack : ItemLowLevel {
-            attribute :>> statement = "linuxd's arena shall be sized from a promise taken after the initramfs is given
+            attribute :>> statement = "The frames the machine's own partition is told it has shall be sized from a promise taken after the initramfs is given
                 back and every other partition has its own, as large as the reservation's admission allows then; the promise
-                made before linuxd's region shall be an eighth of what is free at that moment.";
+                made before that partition's region shall be an eighth of what is free at that moment.";
             attribute :>> criterion = "mm::seal_check::check_linuxd_promise on every checked retyped boot: the initramfs
                 was not held at the promise, the admission refuses the promise 256 frames more (the check's resolution: frames
                 another processor gives back between the promise and the check can widen what it admits by less than that,
-                so it judges "not less"), and the arena is seven eighths of the entry;
+                so it judges "not less"), and the figure told is seven eighths of the entry;
                 its control, the promise taken again above the initramfs's return, FIRED. The first eighth is by
                 inspection of partition_start::promise_first; no check reads its size.";
             attribute :>> parent = "H.MEM.32";
@@ -4629,15 +4643,16 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("discovery::devmgr::drivers_job", "discovery::devmgr::devmgr_job");
         }
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
-            attribute :>> statement = "A machine whose arena for its own partition, in the promise of the rest of the memory or of the
-                figure asked for, is under the figure of mm::seal::arena_needed for linuxd's root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
+            attribute :>> statement = "A machine whose figure for its own partition's arena, in the promise of the rest of the memory or of the
+                figure asked for, is under that of ferrix_native_abi::lift::arena_needed for the archive it is handed shall be refused before the partition runs, with FX-0955 and a line that says the machine is too small for
                 kernel_memory=retyped. So shall, before its image is loaded, a machine whose free frames beyond the
                 watermark and the promises outstanding are fewer than the image's file of the first partition the manager asks for
                 fills and its first promise: the frames asked for, or an eighth of those free where it asks for the rest. A
                 further partition that does not fit so shall be left out, the boot going on (L.object.440). Neither
                 figure promises that an image's programs fit, and the second counts the file's symbols and not its zeroed
                 memory: an image that is not stripped is refused earlier than it need be.";
-            attribute :>> criterion = "mm::seal_check::check_arena_refusal: an arena one frame under what the root and
+            attribute :>> criterion = "mm::seal_check::check_arena_refusal, which judges each branch of arena_needed, a function of ferrix-native-abi
+                since 2027-01-02 so that ninit asks the same (F-76): an arena one frame under what the root and
                 programs need is refused and one of exactly that is not, and under 128 MiB the same of one that holds
                 exactly the root, the eighth kept and 384 frames for programs, and the figure for a larger root is twice
                 it and 128 frames. The 384 and the 128 are chosen, not measured (docs/microkernel/K16.md §4.7): a program
@@ -4650,7 +4665,7 @@ package FerrixObjectRequirements {
                 loaded the image and ended the servers beside linuxd for want of memory, seen on development boots
                 (docs/microkernel/FIRST-PROCESS.md §3.5).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "partition_start::promise_first",
+            attribute :>> unit = ("mm::seal::arena_refused", "partition_start::promise_first",
                 "partition_start::arena_of");
             attribute :>> scope = "kernel_memory=retyped";
         }
@@ -4755,7 +4770,7 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("syscall::native_call", "syscall::native_call_of");
         }
         requirement <'L.object.431'> anUnpromisedArenaLeavesTheFileServerItsShare : ItemLowLevel {
-            attribute :>> statement = "Where kernel_memory is heap and a file server serves, linuxd's arena shall be seven
+            attribute :>> statement = "Where kernel_memory is heap and a file server serves, the frames the machine's own partition is told it has shall be seven
                 eighths of the frames free before it, devmgr and every driver start, which take theirs from
                 the eighth that is left, less what the manager and that server would be promised on the
                 same machine under kernel_memory=retyped, but not less than the lesser of seven eighths of the free

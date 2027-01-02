@@ -182,7 +182,8 @@ fn check_the_move() {
 ///
 /// Verifies: L.object.345
 pub(crate) fn check_arena_refusal() -> Result<(), &'static str> {
-    use super::seal::{ARENA_LEAST_FRAMES, UNPACK_FRAMES, arena_needed, arena_refused};
+    use super::seal::arena_refused;
+    use ferrix_native_abi::lift::{ARENA_LEAST_FRAMES, UNPACK_FRAMES, arena_needed};
     const ROOT: u64 = 100 << 20;
     let needed = arena_needed(ROOT);
     if !arena_refused(needed - 1, ROOT) || arena_refused(needed, ROOT) {

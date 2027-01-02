@@ -713,6 +713,13 @@ outside the list, the allowlist and the classified crates, and an entry
 the manifest or the crate's files no longer need; the list may shrink
 freely and grows only with a ledger line (ledger 1585, Q1).
 
+*Note, 2027-01-02 (hang-watch, ledger 12938):* `arena_needed` and its two
+constants went from the core's `mm/seal.rs` to `ferrix-native-abi` (`lift/arena.rs`), one of
+these libraries, so that the native init holds what it hands on to the
+kernel's own measure. `L.object.345` rests on it. The item's gates no longer
+read it; each branch of it is still judged in the kernel, by
+`mm::seal_check::check_arena_refusal`.
+
 *Note, 2026-12-23 (oracle-direct, ledger 12786):* the split virtqueue left
 `ferrix-virtio` for a crate of its own, `ferrix-virtqueue`, classed in the
 item; the kernel ran it already and gains no code. The rest of `ferrix-virtio`

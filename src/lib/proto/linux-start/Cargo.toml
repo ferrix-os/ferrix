@@ -1,0 +1,16 @@
+[package]
+name = "ferrix-linux-start"
+description = "How a starter in linuxd's place finds Linux in the archive and hands it its start (docs/microkernel/NINIT.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferrix-cpio.workspace = true
+ferrix-elf.workspace = true
+ferrix-native-abi.workspace = true
+
+[lints]
+workspace = true

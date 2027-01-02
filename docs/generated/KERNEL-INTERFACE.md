@@ -15,7 +15,7 @@ for raised checks, and the type is unobtainable from product API: no pub item
 that is not checks-only names it (ledger line 1630, F2). A module named only by
 checks above is `pub` for raised checks (F3).
 
-4072 declarations in the core's files, 273 in the item's; 451 checks-only.
+4071 declarations in the core's files, 273 in the item's; 451 checks-only.
 
 ## ferrix-kernel-core
 
@@ -3313,7 +3313,6 @@ checks above is `pub` for raised checks (F3).
 
 | Item | Kind | Named by | Note |
 |---|---|---|---|
-| `arena_needed` | fn | item |  |
 | `arena_refused` | fn | item |  |
 | `count_at_the_seal` | fn | item |  |
 | `note_payer` | fn | item |  |
