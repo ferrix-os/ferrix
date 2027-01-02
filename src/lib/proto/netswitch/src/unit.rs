@@ -5,6 +5,12 @@
 //! * `UNIT_HELLO`, unit to `netd`, each start's first message: `netd` drops any ring of
 //!   an earlier start and builds a fresh one (NET.8), then offers it with the net ring's
 //!   own `Hello`, which the unit answers `Ready` as a partition's core does.
+//! * `AGAIN`, a `netd` that is not the machine's first to unit, on the pair, with one end of
+//!   a fresh channel: everything between this `netd` and the unit is said there, and the
+//!   unit says `UNIT_HELLO` there at once. The pair outlives a `netd`, and what the last one
+//!   and the unit wrote on it is still queued, so nothing on it but `AGAIN` is this one's.
+//!   **The last `AGAIN` counts**, and each `UNIT_HELLO` on the pair is answered with one: a
+//!   stale one costs a channel nobody uses, and a unit's new start finds its `netd`.
 //! * `ADDRESS`, `netd` to unit: the lease the Linux side holds, as a read-only fact: the
 //!   address, its prefix, the router (zero for none).
 //! * `ADDRESS_GONE`, `netd` to unit: no lease stands; nothing the unit sends in IPv4 leaves.
@@ -99,18 +105,24 @@ pub fn declared_of(word: &[u8]) -> Option<Declared> {
 /// # Errors
 ///
 /// [`Refused::DeclaredAgain`] for anything starting with `FXSP`,
-/// [`Refused::NotAUnitsMessage`] for anything else [`Said::parse`] refuses.
+/// [`Refused::NotAUnitsMessage`] for anything else [`Said::parse`] refuses, and for `AGAIN`,
+/// which is `netd`'s alone to say.
 pub fn later(bytes: &[u8]) -> Result<Said, Refused> {
     if bytes.starts_with(&declared::MAGIC) {
         return Err(Refused::DeclaredAgain);
     }
-    Said::parse(bytes).ok_or(Refused::NotAUnitsMessage)
+    match Said::parse(bytes) {
+        None | Some(Said::Again) => Err(Refused::NotAUnitsMessage),
+        Some(said) => Ok(said),
+    }
 }
 
 /// Bytes of every message.
 pub const BYTES: usize = 16;
 /// `UNIT_HELLO`'s magic.
 pub const HELLO: [u8; 4] = *b"FXUH";
+/// `AGAIN`'s magic.
+pub const AGAIN: [u8; 4] = *b"FXAN";
 /// `ADDRESS`'s magic.
 pub const ADDRESS: [u8; 4] = *b"FXAD";
 /// `ADDRESS_GONE`'s magic.
@@ -121,6 +133,8 @@ pub const ADDRESS_GONE: [u8; 4] = *b"FXAG";
 pub enum Said {
     /// A unit's start.
     Hello,
+    /// Another `netd` than the one before: its channel comes with it.
+    Again,
     /// The machine's address, its prefix and its router (zero: none).
     Address {
         /// The address.
@@ -141,6 +155,7 @@ impl Said {
         let mut out = [0_u8; BYTES];
         let body: [u8; BYTES] = match *self {
             Said::Hello => join(HELLO, &[]),
+            Said::Again => join(AGAIN, &[]),
             Said::Gone => join(ADDRESS_GONE, &[]),
             Said::Address {
                 address,
@@ -174,6 +189,7 @@ impl Said {
         };
         match magic {
             HELLO if zero_from(4) => Some(Said::Hello),
+            AGAIN if zero_from(4) => Some(Said::Again),
             ADDRESS_GONE if zero_from(4) => Some(Said::Gone),
             ADDRESS if zero_from(13) => {
                 let address = <[u8; 4]>::try_from(bytes.get(4..8)?).ok()?;
@@ -306,6 +322,12 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_cannot_say_it_is_another_netd() {
+        assert_eq!(later(&Said::Hello.encode()), Ok(Said::Hello));
+        assert_eq!(later(&Said::Again.encode()), Err(Refused::NotAUnitsMessage));
+    }
+
+    #[test]
     fn a_declaration_after_the_first_message_is_refused() {
         assert_eq!(later(&declaration()), Err(Refused::DeclaredAgain));
         assert_eq!(
@@ -321,6 +343,7 @@ mod tests {
     fn each_message_reads_back_as_written() {
         for said in [
             Said::Hello,
+            Said::Again,
             Said::Gone,
             Said::Address {
                 address: [10, 0, 2, 15],

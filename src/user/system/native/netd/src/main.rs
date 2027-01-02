@@ -64,6 +64,8 @@ const _: () = assert!(
 );
 /// A native service unit's channel, past this by its index.
 const KEY_UNIT: u64 = 64;
+/// A unit spoke on the channel this `netd` gave it: this and its index.
+const KEY_UNIT_TALK: u64 = 128;
 /// The most units, as the steering table holds them.
 const MAX_UNITS: u64 = ferrix_netswitch::steer::MAX_UNITS as u64;
 /// A unit's interface's name.
@@ -195,6 +197,11 @@ struct Netd {
     frame: Vec<u8>,
     /// The wire's first offer: what each partition is offered.
     interface: Option<Hello>,
+    /// How many rings units took, and when the second was: for the restart row's build alone.
+    rings_taken: u32,
+    second_ring: Option<u64>,
+    /// Whether another `netd` ran before this one: the units' pairs are then only for `AGAIN`.
+    again: bool,
     /// Each native service unit: its end of the kernel's pair and what the kernel declared.
     units: Vec<UnitPort>,
     /// The Linux side's DHCP lease, as `netd` follows it from the frames (§5).
@@ -368,8 +375,13 @@ impl Netd {
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         for (index, unit) in self.units.iter().enumerate() {
             let _ = unit
-                .control
+                .pair
                 .wait_async(&self.port, wake, KEY_UNIT + index as u64);
+        }
+        if self.again {
+            for unit in 0..self.units.len() {
+                self.call_again(unit);
+            }
         }
     }
 
@@ -924,7 +936,7 @@ impl Netd {
         self.told_six = known;
         for (index, unit) in self.units.iter().enumerate() {
             if unit.ring.is_some() {
-                tell_unit_six(index, &unit.control, known);
+                tell_unit_six(index, unit.control(), known);
             }
         }
     }
@@ -933,15 +945,26 @@ impl Netd {
     fn tell_units(&self, lease: Option<ferrix_netswitch::lease::Lease>) {
         for (index, unit) in self.units.iter().enumerate() {
             if unit.ring.is_some() {
-                tell_unit(index, &unit.control, lease);
+                tell_unit(index, unit.control(), lease);
             }
         }
     }
 
     /// A unit's message: `UNIT_HELLO` is a start, which gets a fresh ring, the old one's
     /// memory unmapped and its frames dropped with it (NET.8), and the lease if one stands.
-    fn serve_unit(&mut self, unit: usize) {
+    ///
+    /// `on_pair`: it came on the kernel's pair. There a later `netd` takes a `UNIT_HELLO` for
+    /// a start of the unit, or for one an earlier `netd` left unread, and answers both with
+    /// `AGAIN`; everything else there is an earlier conversation's.
+    fn serve_unit(&mut self, unit: usize, on_pair: bool) {
         let Some(port) = self.units.get(unit) else {
+            return;
+        };
+        let (channel, key) = if on_pair {
+            (&port.pair, KEY_UNIT)
+        } else if let Some(talk) = port.talk.as_ref() {
+            (talk, KEY_UNIT_TALK)
+        } else {
             return;
         };
         // Room for the longest message a unit's pair carries, the kernel's declaration; a
@@ -949,14 +972,14 @@ impl Netd {
         // in front of the unit's next start (ledger 11750 S2).
         let mut bytes = [0_u8; ferrix_native_abi::declared::BYTES];
         let mut handles = [Handle::INVALID; ferrix_native_abi::types::CHANNEL_MAX_HANDLES];
-        let got = match port.control.read(&mut bytes, &mut handles) {
+        let got = match channel.read(&mut bytes, &mut handles) {
             Ok(got) => Some((got.bytes, got.handles)),
             Err(channel::ReadError::TooSmall { .. }) => {
                 if self.drain.is_empty() {
                     self.drain = alloc::vec![0_u8; ferrix_native_abi::types::CHANNEL_MAX_BYTES];
                 }
                 // Read whole and refused: not one of a unit's messages.
-                port.control
+                channel
                     .read(&mut self.drain, &mut handles)
                     .ok()
                     .map(|got| (usize::MAX, got.handles))
@@ -964,16 +987,25 @@ impl Netd {
             Err(channel::ReadError::Failed(_)) => None,
         };
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
-        let _ = port
-            .control
-            .wait_async(&self.port, wake, KEY_UNIT + unit as u64);
+        // A channel whose other end is gone and empty would wake for ever: a unit's next
+        // start speaks on the pair, whose other end the manager keeps.
+        if got.is_some()
+            || channel
+                .wait_one(Signals::PEER_CLOSED, Deadline::At(0))
+                .is_err()
+        {
+            let _ = channel.wait_async(&self.port, wake, key + unit as u64);
+        }
+        let stale = on_pair && self.again;
         // `Ready` for the ring on offer, its bell with it.
         let ready = got.and_then(|(length, held)| {
             let held = handles.get(..held)?;
             ready_bell(bytes.get(..length)?, held)
         });
         if let Some(bell) = ready {
-            self.unit_ready(unit, bell);
+            if !stale {
+                self.unit_ready(unit, bell);
+            }
             return;
         }
         for &handle in handles.iter().take(got.map_or(0, |(_, held)| held)) {
@@ -987,6 +1019,7 @@ impl Netd {
         });
         let said = match heard {
             Some(Ok(said)) => Some(said),
+            Some(Err(_)) if stale => None,
             Some(Err(why)) => {
                 self.drops = self.drops.saturating_add(1);
                 if self.drops <= SAID_DROPS {
@@ -999,12 +1032,39 @@ impl Netd {
         if said != Some(ferrix_netswitch::unit::Said::Hello) {
             return;
         }
-        self.start_unit(unit);
+        if stale {
+            self.call_again(unit);
+        } else {
+            self.start_unit(unit);
+        }
     }
 
-    /// A start of unit `unit`: what an earlier one had or was offered goes, its frames with
-    /// it (NET.8), and a fresh ring is offered.
-    fn start_unit(&mut self, unit: usize) {
+    /// Say `AGAIN` to unit `unit` on the kernel's pair, with one end of a fresh channel: this
+    /// `netd`'s conversation with it, in place of any it had.
+    fn call_again(&mut self, unit: usize) {
+        self.drop_rings(unit);
+        let Some(port) = self.units.get_mut(unit) else {
+            return;
+        };
+        port.talk = None;
+        let Ok((near, far)) = channel::create(Kernel) else {
+            return;
+        };
+        let _ = near.wait_async(
+            &self.port,
+            Signals::READABLE | Signals::PEER_CLOSED,
+            KEY_UNIT_TALK + unit as u64,
+        );
+        let again = ferrix_netswitch::unit::Said::Again.encode();
+        if port.pair.write_with(&again, [far.into_owned()]).is_ok() {
+            port.talk = Some(near);
+        } else {
+            ferrix_rt::notice!("netd     unit {unit} could not be told of this netd");
+        }
+    }
+
+    /// What unit `unit` had of rings, in use or on offer, goes, its frames with it.
+    fn drop_rings(&mut self, unit: usize) {
         let Some(port) = self.units.get_mut(unit) else {
             return;
         };
@@ -1016,10 +1076,16 @@ impl Netd {
         for (at, bytes) in old.flatten() {
             let _ = self.space.unmap(at, bytes);
         }
+    }
+
+    /// A start of unit `unit`: what an earlier one had or was offered goes, its frames with
+    /// it (NET.8), and a fresh ring is offered.
+    fn start_unit(&mut self, unit: usize) {
+        self.drop_rings(unit);
         let (Some(hello), Some(port)) = (self.interface, self.units.get(unit)) else {
             return;
         };
-        let Ok(control) = port.control.as_owned().duplicate(Requested::Same) else {
+        let Ok(control) = port.control().as_owned().duplicate(Requested::Same) else {
             return;
         };
         // The unit's channel wakes its key already: `serve_unit` arms it once a message, and
@@ -1048,6 +1114,10 @@ impl Netd {
             return;
         };
         port.ring = Some(offer.taken(bell));
+        self.rings_taken = self.rings_taken.saturating_add(1);
+        if self.rings_taken == 2 {
+            self.second_ring = Some(now());
+        }
         ferrix_rt::notice!(
             "netd     unit {unit} started: a fresh ring, the old one's frames dropped"
         );
@@ -1056,10 +1126,10 @@ impl Netd {
             .as_ref()
             .and_then(ferrix_netswitch::lease::Follower::lease);
         if let (Some(lease), Some(port)) = (lease, self.units.get(unit)) {
-            tell_unit(unit, &port.control, Some(lease));
+            tell_unit(unit, port.control(), Some(lease));
         }
         if let (Some(known), Some(port)) = (self.told_six, self.units.get(unit)) {
-            tell_unit_six(unit, &port.control, Some(known));
+            tell_unit_six(unit, port.control(), Some(known));
         }
     }
 
@@ -1145,10 +1215,12 @@ impl Netd {
         // from outside.
         let dies_after: Option<u32> =
             option_env!("FERRIX_TEST_NETD_DIES_AFTER").and_then(|text| text.parse().ok());
-        // Only `test-services --net`'s F-147 case: a `netd` that serves a unit ends after so
-        // many turns, so that `devmgr` starts it again; one that serves none lives on.
-        let unit_dies_after: Option<u32> =
-            option_env!("FERRIX_TEST_NETD_UNIT_DIES_AFTER").and_then(|text| text.parse().ok());
+        // Only `test-services --net`'s restart case: the machine's first `netd` ends by itself
+        // so many seconds after a unit's second start took its ring, at the first thing that
+        // wakes it. The next one lives on.
+        let unit_dies_after: Option<u64> = option_env!("FERRIX_TEST_NETD_UNIT_DIES_AFTER")
+            .and_then(|text| text.parse().ok())
+            .filter(|_| !self.again);
         let mut turns = 0_u32;
         let wake = Signals::READABLE | Signals::PEER_CLOSED;
         if self.cores.wait_async(&self.port, wake, KEY_CORES).is_err() {
@@ -1159,7 +1231,9 @@ impl Netd {
             if dies_after.is_some_and(|after| turns > after) {
                 return 99;
             }
-            if !self.units.is_empty() && unit_dies_after.is_some_and(|after| turns > after) {
+            if let (Some(after), Some(taken)) = (unit_dies_after, self.second_ring)
+                && now() > taken.saturating_add(after.saturating_mul(NANOS_PER_SECOND))
+            {
                 return 99;
             }
             let mut live = true;
@@ -1212,7 +1286,10 @@ impl Netd {
                         self.serve_partition_cores((key - KEY_PARTITION_CORES) as usize);
                     }
                     key if (KEY_UNIT..KEY_UNIT + MAX_UNITS).contains(&key) => {
-                        self.serve_unit((key - KEY_UNIT) as usize);
+                        self.serve_unit((key - KEY_UNIT) as usize, true);
+                    }
+                    key if (KEY_UNIT_TALK..KEY_UNIT_TALK + MAX_UNITS).contains(&key) => {
+                        self.serve_unit((key - KEY_UNIT_TALK) as usize, false);
                     }
                     _ => {}
                 },
@@ -1275,6 +1352,7 @@ fn main(bootstrap: Bootstrap) -> i32 {
     if got.handles != 4 {
         return 4;
     }
+    let again = bytes.get(4..).is_some_and(|before| before != [0; 4]);
     ferrix_rt::log::use_debug_log(handles[2]);
     let Ok(port) = port::create(Kernel) else {
         return 5;
@@ -1303,7 +1381,8 @@ fn main(bootstrap: Bootstrap) -> i32 {
             partition_cores.push(end);
         } else if let Some(declared) = ferrix_netswitch::unit::declared_of(said) {
             units.push(UnitPort {
-                control: end,
+                pair: end,
+                talk: None,
                 declared,
                 ring: None,
                 offer: None,
@@ -1330,6 +1409,9 @@ fn main(bootstrap: Bootstrap) -> i32 {
         switch: None,
         frame: Vec::new(),
         interface: None,
+        rings_taken: 0,
+        second_ring: None,
+        again,
         units,
         steering: None,
         six: None,
@@ -1349,11 +1431,22 @@ fn main(bootstrap: Bootstrap) -> i32 {
 /// A native service unit: its end of the kernel's pair, what the kernel declared, and its
 /// ring, made at each of its starts.
 struct UnitPort {
-    control: Channel<Kernel>,
+    /// The kernel's pair: where the machine's first `netd` and the unit talk, and where a
+    /// later one only says `AGAIN`.
+    pair: Channel<Kernel>,
+    /// A later `netd`'s own channel with the unit.
+    talk: Option<Channel<Kernel>>,
     declared: ferrix_native_abi::declared::Declared,
     ring: Option<Partition>,
     /// The ring its last start was offered, until it takes it.
     offer: Option<Offer>,
+}
+
+impl UnitPort {
+    /// Where this `netd` and the unit talk.
+    fn control(&self) -> &Channel<Kernel> {
+        self.talk.as_ref().unwrap_or(&self.pair)
+    }
 }
 
 /// `ADDRESS_SIX` for `known` on unit `unit`'s channel.

@@ -36,9 +36,21 @@ fn knobs() -> &'static Knobs {
     })
 }
 
-/// The lease to offer: `day` unless the environment says otherwise.
+/// The lease a row asks for its boot, in seconds; 0 for none asked.
+static OF_THIS_BOOT: AtomicU32 = AtomicU32::new(0);
+
+/// Offer a lease of `seconds` from here on, or the usual one again for `None`: a row that
+/// needs the client to renew while it watches.
+pub(crate) fn lease_for_this_boot(seconds: Option<u32>) {
+    OF_THIS_BOOT.store(seconds.unwrap_or(0), Ordering::Relaxed);
+}
+
+/// The lease to offer: `day` unless the environment or the row says otherwise.
 pub(super) fn lease_seconds(day: u32) -> u32 {
-    knobs().lease.unwrap_or(day)
+    match OF_THIS_BOOT.load(Ordering::Relaxed) {
+        0 => knobs().lease.unwrap_or(day),
+        seconds => seconds,
+    }
 }
 
 /// Whether to leave this renewal, one sent to this server alone, unanswered.

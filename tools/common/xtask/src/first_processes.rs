@@ -1004,7 +1004,7 @@ fn boot_services_with(
                 arch,
                 &args,
                 (description, more),
-                &natives,
+                (&natives, echo_port),
                 (&loader, &kernel),
             )?;
         }
@@ -1012,22 +1012,31 @@ fn boot_services_with(
     Ok(())
 }
 
-/// F-147's case (ledger 11820): the same image with `netd` built to end after three
-/// turns while it serves a unit, so that `devmgr` starts it again. The restarted `netd` is
-/// given the kernel's declaration by `devmgr` (ledger 12919, B1.3) and must know the unit by
-/// it as the first did, and never take its end for a partition's: no `CORE_OPEN` reaches the
-/// unit, which would answer one (and would be given a partition port, outside the steering
-/// table).
+/// The case of a `netd` started again (F-147, ledger 11820; ledger 12919, B1.7): the same
+/// image, whose first `netd` ends by itself while a client of the unit's is connected. The
+/// next one is given the kernel's declaration by `devmgr` and must know the unit by it as the
+/// first did, never take its end for a partition's -- no `CORE_OPEN` reaches the unit, which
+/// would answer one and be given a partition port, outside the steering table -- and the
+/// client must be answered on the connection it had.
+///
+/// The gateway's lease is short in this boot, and that hides a limit: the next `netd` knows
+/// the machine's address only once the Linux side asks for it again, which with a day's lease
+/// is hours later (`NATIVE-BASE.md` B3 ends that).
 fn restarted_netd(
     arch: paths::Arch,
     args: &Args,
     (description, more): (crate::ports::File, Vec<crate::ports::File>),
-    built: &[native::Built],
+    (built, host): (&[native::Built], Option<u16>),
     (loader, kernel): (&std::path::Path, &cargo::Kernel),
 ) -> Result<()> {
+    /// How long the first `netd` lives on after the unit's second start, in seconds.
+    const LIVES: &str = "8";
+    /// The lease, so that the client renews every twenty.
+    const LEASE: u32 = 40;
+    let host = host.ok_or_else(|| Error::new("no forward to the unit"))?;
     // SAFETY: xtask is one thread here; the variable is gone again before anything else
     // is built.
-    unsafe { std::env::set_var("FERRIX_TEST_NETD_UNIT_DIES_AFTER", "3") };
+    unsafe { std::env::set_var("FERRIX_TEST_NETD_UNIT_DIES_AFTER", LIVES) };
     let rebuilt = native::build(arch, args.release);
     // SAFETY: as above.
     unsafe { std::env::remove_var("FERRIX_TEST_NETD_UNIT_DIES_AFTER") };
@@ -1045,24 +1054,76 @@ fn restarted_netd(
     let initramfs = initramfs::build(None, &natives, None, &carried)?;
     let image = fat::write_image_with(arch, loader, kernel, &initramfs, None)?;
     let mut verdict = Ok(());
-    let _lines = qemu::watch_then(arch, &image, kernel, args, RESTARTED, |watching| {
-        // The restarted `netd`'s lines, and long enough for a unit sent `CORE_OPEN` to
-        // answer it and be given its port.
-        watching.read_what_was_said(std::time::Duration::from_secs(20))?;
+    crate::gateway::record::lease_for_this_boot(Some(LEASE));
+    let watched = qemu::watch_then(arch, &image, kernel, args, UNIT_UP, |watching| {
+        let kept = over_a_restart(watching, host)?;
+        println!("  {arch}: one connection to the unit across netd's end: {kept}");
+        // Long enough for a unit sent `CORE_OPEN` to answer it and be given its port.
+        watching.read_what_was_said(std::time::Duration::from_secs(5))?;
         let lines: Vec<String> = watching
             .lines()
             .iter()
             .chain(watching.after())
             .cloned()
             .collect();
-        verdict = judge_restarted(arch, &lines);
+        verdict = judge_restarted(arch, &lines, &kept);
         Ok(())
-    })?;
+    });
+    crate::gateway::record::lease_for_this_boot(None);
+    let _lines = watched?;
     verdict
 }
 
+/// The unit's line once it has its ring and the machine's address.
+const UNIT_UP: &str = "service-echo  up at";
 /// `devmgr`'s line when `netd` ended and was started again.
 const RESTARTED: &str = "devmgr   netd ended: started again";
+/// What [`over_a_restart`] says when all of it held.
+const KEPT: &str = "answered before and after";
+
+/// A client of the unit's second start, connected before `netd` ends and answered after, on
+/// the one connection; or what went wrong.
+fn over_a_restart(watching: &mut qemu::Watching<'_>, host: u16) -> Result<String> {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+    // The first start plants its frames at its first client and ends.
+    let first = echo_through(host);
+    let second = Instant::now() + Duration::from_secs(60);
+    if !watching.read_more(second, |after| {
+        after.iter().any(|line| line.contains(UNIT_UP))
+    })? {
+        return Ok(format!("the unit did not start again after {first}"));
+    }
+    let Ok(mut client) = std::net::TcpStream::connect(("127.0.0.1", host)) else {
+        return Ok("no connection".to_owned());
+    };
+    let _ = client.set_read_timeout(Some(Duration::from_secs(120)));
+    let mut ask = |what: &[u8]| {
+        let mut got = vec![0_u8; what.len()];
+        client
+            .write_all(what)
+            .and_then(|()| client.read_exact(&mut got))
+            .map(|()| got == what)
+    };
+    match ask(b"before netd ends\n") {
+        Ok(true) => {}
+        other => return Ok(format!("not answered before: {other:?}")),
+    }
+    // Past its time it ends at the next frame, which this client's is.
+    watching.read_what_was_said(Duration::from_secs(10))?;
+    match ask(b"after netd ended\n") {
+        Ok(true) => {}
+        other => return Ok(format!("not answered after: {other:?}")),
+    }
+    let ended = watching.read_more(Instant::now() + Duration::from_secs(5), |after| {
+        after.iter().any(|line| line.contains(RESTARTED))
+    })?;
+    Ok(if ended {
+        KEPT.to_owned()
+    } else {
+        "answered twice, and netd never ended".to_owned()
+    })
+}
 
 /// How many partitions and units `netd`'s first line in `lines` says it serves.
 fn known(lines: &[String]) -> Option<(usize, usize)> {
@@ -1075,13 +1136,16 @@ fn known(lines: &[String]) -> Option<(usize, usize)> {
 }
 
 /// F-147's verdict on the lines of a boot whose `netd` was started again.
-fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
+fn judge_restarted(arch: paths::Arch, lines: &[String], kept: &str) -> Result<()> {
     let restart = lines
         .iter()
         .position(|line| line.contains(RESTARTED))
         .unwrap_or(lines.len());
     let after = lines.get(restart..).unwrap_or_default();
     let mut missing: Vec<String> = Vec::new();
+    if kept != KEPT {
+        missing.push(format!("the client's one connection: {kept}"));
+    }
     if let Some(line) = after
         .iter()
         .find(|line| line.contains("service-echo  answered CORE_OPEN"))
@@ -1102,7 +1166,7 @@ fn judge_restarted(arch: paths::Arch, lines: &[String]) -> Result<()> {
     }
     if missing.is_empty() {
         println!(
-            "{arch}: test-services --net: a restarted netd knew the unit by the kernel's declaration and took its end for no partition's (F-147)"
+            "{arch}: test-services --net: a restarted netd knew the unit by the kernel's declaration, took its end for no partition's (F-147), and a client was answered over the connection it had"
         );
         Ok(())
     } else {

@@ -2815,9 +2815,13 @@ fn start_netd(
             )))
             .map_err(|_| ())?;
         let (start, start_far) = channel::create(Kernel).map_err(|_| ())?;
+        // `NETD`, and how often it was started before: one that is not the first takes up
+        // its units on channels of its own (ledger 12919, B1.4).
+        let before = NETD_RESTARTS.load(Ordering::Relaxed).to_le_bytes();
+        let [a, b, c, d] = before;
         start
             .write_with(
-                b"NETD    ",
+                &[b'N', b'E', b'T', b'D', a, b, c, d],
                 [far.into_owned(), space.into_owned(), log, cores],
             )
             .map_err(|_| ())?;

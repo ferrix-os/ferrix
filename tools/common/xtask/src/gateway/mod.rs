@@ -81,7 +81,7 @@
 
 mod dhcp;
 mod icmp;
-mod record;
+pub(crate) mod record;
 mod tcp;
 mod udp;
 
