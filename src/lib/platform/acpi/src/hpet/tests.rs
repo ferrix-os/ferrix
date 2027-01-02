@@ -72,3 +72,55 @@ fn a_frequency_is_measured_against_a_reference_without_overflow() {
     );
     assert_eq!(measured_hz(u64::MAX, 1, u64::MAX), None, "does not fit");
 }
+
+/// A made-up measurement of 10,000 ticks.
+fn made(hz: u64, slack: u64) -> Option<Measured> {
+    Some(Measured {
+        hz,
+        slack,
+        window: 10_000,
+    })
+}
+
+#[test]
+fn a_measurement_that_was_interrupted_is_made_again() {
+    let mut calls = 0;
+    let found = best_measured(|| {
+        calls += 1;
+        if calls < 3 {
+            made(76, 2_240)
+        } else {
+            made(62, 50)
+        }
+    });
+    assert_eq!(found, Some((62, 3)));
+    assert_eq!(
+        best_measured(|| made(62, 50)),
+        Some((62, 1)),
+        "a good one is the last"
+    );
+}
+
+#[test]
+fn the_least_interrupted_is_taken_where_none_was_good() {
+    let mut calls = 0;
+    let found = best_measured(|| {
+        calls += 1;
+        if calls == 4 {
+            made(63, 51)
+        } else {
+            made(70, 900)
+        }
+    });
+    assert_eq!(found, Some((63, MEASUREMENTS)));
+    assert_eq!(best_measured(|| None), None);
+    let mut first = true;
+    let found = best_measured(|| {
+        if core::mem::take(&mut first) {
+            None
+        } else {
+            made(62, 1)
+        }
+    });
+    assert_eq!(found, Some((62, 2)), "one that failed is not the end");
+}

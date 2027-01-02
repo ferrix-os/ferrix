@@ -5511,10 +5511,6 @@
           "digest": "265a52398ed68fdc",
           "offsets": [0, 7, 9, 10, 17, 18, 19, 20, 22, 23, 25, 28]
         },
-        "fn with_a_waiter": {
-          "digest": "8c48709676f2cac1",
-          "offsets": [0, 8, 9, 11, 12, 18, 20, 27, 29, 32, 35, 36, 39, 40, 43, 46, 48, 49, 50, 51, 55, 56]
-        },
         "struct Counts": {
           "digest": "009267aa25cd775f",
           "offsets": [0]
@@ -10432,10 +10428,6 @@
         "fn spin_nanos": {
           "digest": "41f2aed597997778",
           "offsets": [0]
-        },
-        "fn timer_check": {
-          "digest": "0a4bb57474e5d8ed",
-          "offsets": [7, 8, 11, 19, 21, 23, 26, 30, 33, 40, 41]
         },
         "fn wait_unless": {
           "digest": "10cc552623fd1b48",

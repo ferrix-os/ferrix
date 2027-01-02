@@ -87,8 +87,8 @@
     {
       "file": "src/kernel/core/arch/x86_64/clock.rs",
       "kind": "register",
-      "max_sites": 8,
-      "reason": "The PIT, calibrating the TSC at boot. A timer is an architectural service the scheduler needs before any driver could run, so it stays in the kernel; §1 permits timers."
+      "max_sites": 10,
+      "reason": "PIT channel 2's count is latched and read beside the TSC at both ends of a measurement (F-172, ledger 12936): +3, the latch and the count's two bytes; -1, the gate's second restore. The PIT, calibrating the TSC at boot. A timer is an architectural service the scheduler needs before any driver could run, so it stays in the kernel; §1 permits timers."
     },
     {
       "file": "src/kernel/core/arch/x86_64/mod.rs",

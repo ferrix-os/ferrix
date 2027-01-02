@@ -38,19 +38,6 @@
       ]
     },
     {
-      "file": "arch/x86_64/clock.rs",
-      "category": "absent-hardware",
-      "match": "let window = hpet_hz * CALIBRATION_MILLIS / 1000;",
-      "why": "The whole of the measurement against the HPET, which `init` calls only for an invariant TSC or a 32-bit HPET; the measured TCG processor has neither. Gate 6 under KVM runs it on every boot, as its `calibrated against the HPET` line says. The PIT's measurement beside it is reached, by the suite's `boot-legacy` gate on a q35 with `hpet=off`.",
-      "anchors": [
-        {
-          "item": "fn calibrate_tsc_against_hpet",
-          "digest": "21285c3cffc4e2f7",
-          "offsets": [1, 6, 7, 15, 16]
-        }
-      ]
-    },
-    {
       "file": "arch/x86_64/console.rs",
       "category": "absent-hardware",
       "match": "for _ in 0..SPIN_LIMIT {",

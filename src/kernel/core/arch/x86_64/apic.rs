@@ -20,7 +20,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub(super) mod check;
 
-use ferrix_acpi::{Acpi, IsaInterrupt, Madt, MadtEntry};
+use ferrix_acpi::{Acpi, IsaInterrupt, Madt, MadtEntry, hpet};
 use ferrix_sync::IrqControl;
 
 use super::clock;
@@ -423,38 +423,56 @@ pub(crate) unsafe fn init(
 }
 
 /// Measure the timer against the counter, and leave it stopped.
+///
+/// Over the time that passed, not the time that was asked for, and again where the
+/// processor stopped within a reading ([`hpet::best_measured`]). Until 2027-01-02 a window
+/// was taken for 10 ms however long it was: a virtual processor the host left waiting at
+/// its end found the timer faster than it is, and every deadline of that boot came late by
+/// as much -- by a fifth in one that failed (fl-116), by more than three times in the worst kept log,
+/// in about one boot of eighty beside other work.
 fn calibrate() -> Result<(), &'static str> {
-    /// Microseconds to measure over. Long enough that the counter's own
-    /// resolution is noise, short enough not to stretch the boot.
-    const WINDOW_MICROS: u64 = 10_000;
-
     let reference_hz = clock::counter_hz();
     if reference_hz == 0 {
         return Err("the local APIC timer has no counter to calibrate against");
     }
-    let window_ticks = reference_hz * WINDOW_MICROS / 1_000_000;
-
     write_reg(LAPIC_TIMER_DCR, DCR_DIVIDE_BY_16);
     // Masked: this is a measurement, and a timer interrupt arriving in the
     // middle of it would be delivered before there is a handler.
     write_reg(LAPIC_LVT_TIMER, TIMER_VECTOR as u32 | LVT_MASKED);
-    write_reg(LAPIC_TIMER_ICR, u32::MAX);
+    let measured = hpet::best_measured(|| measure_timer(reference_hz));
+    write_reg(LAPIC_TIMER_ICR, 0);
+    let (hz, made) = measured.ok_or("the local APIC timer did not count")?;
+    clock::say_measured("the local APIC timer", made);
+    TIMER_HZ.store(hz, Ordering::Relaxed);
+    Ok(())
+}
 
-    let started = clock::counter_now();
+/// One measurement of the timer over at least 10 ms of a counter at `reference_hz`, with
+/// the counter read on both sides of each access of the timer.
+fn measure_timer(reference_hz: u64) -> Option<hpet::Measured> {
+    /// The window's share of a second. Long enough that the counter's own
+    /// resolution is noise, short enough not to stretch the boot.
+    const WINDOWS_PER_SECOND: u64 = 100;
     // Subtracted in the counter's width, which `clock` decides: a 32-bit
     // counter subtracted in 64 bits across its wrap reads as an interval of
     // centuries, and the measurement would end at once with a tiny count.
-    while clock::ticks_between(started, clock::counter_now()) < window_ticks {}
+    let before = clock::counter_now();
+    write_reg(LAPIC_TIMER_ICR, u32::MAX);
+    let started = clock::counter_now();
+    while clock::ticks_between(started, clock::counter_now()) < reference_hz / WINDOWS_PER_SECOND {}
+    let ending = clock::counter_now();
     let remaining = read_reg(LAPIC_TIMER_CCR);
-
-    write_reg(LAPIC_TIMER_ICR, 0);
-
-    let counted = u64::from(u32::MAX - remaining);
-    if counted == 0 {
-        return Err("the local APIC timer did not count");
+    let ended = clock::counter_now();
+    // A count that ran out stands at 0 from then on: it says nothing of the window.
+    if remaining == 0 {
+        return None;
     }
-    TIMER_HZ.store(counted * 1_000_000 / WINDOW_MICROS, Ordering::Relaxed);
-    Ok(())
+
+    let slack = clock::ticks_between(before, started) + clock::ticks_between(ending, ended);
+    // From the middle of the first access to the middle of the last.
+    let window = clock::ticks_between(started, ending) + slack / 2;
+    let hz = hpet::measured_hz(u64::from(u32::MAX - remaining), window, reference_hz)?;
+    Some(hpet::Measured { hz, slack, window })
 }
 
 /// Mask every input on every I/O APIC firmware described.

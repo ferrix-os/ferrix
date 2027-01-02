@@ -83,6 +83,8 @@ const PIT_COMMAND: u16 = 0x43;
 const PIT_GATE: u16 = 0x61;
 /// Channel 2, lobyte then hibyte, mode 0, binary.
 const PIT_ONESHOT: u8 = 0b1011_0000;
+/// Channel 2, latch its count.
+const PIT_LATCH: u8 = 0b1000_0000;
 /// Port 0x61, bit 5: channel 2's output, which goes high at terminal count.
 const PIT_OUTPUT: u8 = 1 << 5;
 /// Port 0x61, bit 0: channel 2's gate. Bit 1 is the speaker, left off.
@@ -700,16 +702,47 @@ fn invariant_tsc() -> bool {
 /// Ten milliseconds is about 143 thousand ticks of a 14.3 `MHz` counter, far
 /// inside one wrap, so a single wrap-aware subtraction is exact however close
 /// to the top the counter started.
+///
+/// The TSC is read on both sides of each reading of the HPET it is set against, and a
+/// measurement the processor stopped in is made again ([`hpet::best_measured`]).
 fn calibrate_tsc_against_hpet(regs: Mmio, hpet_hz: u64, mask: u64) -> Option<u64> {
+    let mut stopped = false;
+    let (hz, made) = hpet::best_measured(|| {
+        // A counter that stopped once is not waited for again.
+        let made = if stopped {
+            None
+        } else {
+            measure_tsc_by_hpet(regs, hpet_hz, mask)
+        };
+        stopped |= made.is_none();
+        made
+    })?;
+    say_measured("the TSC", made);
+    Some(hz)
+}
+
+/// Say that `what` was measured `made` times, where that is more than once.
+pub(super) fn say_measured(what: &str, made: u32) {
+    if made > 1 {
+        crate::console::println!(
+            "  clock    {what} was measured {made} times: the processor stopped within a reading"
+        );
+    }
+}
+
+/// One measurement of [`calibrate_tsc_against_hpet`]; `None` if the HPET does not count.
+fn measure_tsc_by_hpet(regs: Mmio, hpet_hz: u64, mask: u64) -> Option<hpet::Measured> {
     let window = hpet_hz * CALIBRATION_MILLIS / 1000;
+    let before = cpu::rdtsc();
     let hpet_start = main_counter(regs);
     let tsc_start = cpu::rdtsc();
 
     let mut spins = 0u32;
-    let hpet_elapsed = loop {
+    let (hpet_elapsed, ending) = loop {
+        let ending = cpu::rdtsc();
         let elapsed = hpet::ticks_between(hpet_start, main_counter(regs), mask);
         if elapsed >= window {
-            break elapsed;
+            break (elapsed, ending);
         }
         spins = spins.saturating_add(1);
         // As `calibrate_tsc`: a counter that stops is not one to hang on.
@@ -720,9 +753,11 @@ fn calibrate_tsc_against_hpet(regs: Mmio, hpet_hz: u64, mask: u64) -> Option<u64
             return None;
         }
     };
-    let tsc_elapsed = cpu::rdtsc().checked_sub(tsc_start)?;
-
-    hpet::measured_hz(tsc_elapsed, hpet_elapsed, hpet_hz)
+    let slack = tsc_start.checked_sub(before)? + cpu::rdtsc().checked_sub(ending)?;
+    // From the middle of the first reading to the middle of the last.
+    let window = ending.checked_sub(tsc_start)? + slack / 2;
+    let hz = hpet::measured_hz(window, hpet_elapsed, hpet_hz)?;
+    Some(hpet::Measured { hz, slack, window })
 }
 
 /// Measure the TSC against the PIT and use that.
@@ -733,7 +768,7 @@ fn start_tsc() -> Result<&'static str, &'static str> {
         return Ok(BY_PIT);
     }
     crate::console::println!(
-        "  clock    WARNING: PIT channel 2 never reached terminal count (gated 8254?); asking CPUID leaf 0x15/0x16 for the TSC's rate"
+        "  clock    WARNING: PIT channel 2 did not count (gated 8254?); asking CPUID leaf 0x15/0x16 for the TSC's rate"
     );
     let hz =
         cpuid_tsc_hz().ok_or("no HPET, the PIT did not answer, and CPUID reports no TSC rate")?;
@@ -797,47 +832,34 @@ fn pit_finished() -> bool {
 /// Channel 2 rather than channel 0: it is the only one whose gate software
 /// controls and the only one not wired to an interrupt, so measuring with it
 /// cannot disturb anything.
+///
+/// By the count it stands at, read beside the TSC at both ends as the HPET's is
+/// ([`hpet::best_measured`]), and not by when it is done: that is only found out at the
+/// next look, which a processor that stops meanwhile makes late, and stopped often enough
+/// every measurement is off.
 fn calibrate_tsc() -> Option<u64> {
-    let count = u16::try_from(PIT_HZ * CALIBRATION_MILLIS / 1000).ok()?;
-
     // SAFETY: (DEVICE) reading port 0x61 to preserve the bits this does not own —
     // the speaker's, principally, which must come back as it was found.
     let saved = unsafe { cpu::inb(PIT_GATE) };
     // SAFETY: (DEVICE) gate on, speaker off. Bits 2..7 are preserved.
     unsafe { cpu::outb(PIT_GATE, (saved & 0xFC) | PIT_GATE_ON) };
-    // SAFETY: (DEVICE) the 8254 command register, programming channel 2 one-shot.
-    unsafe { cpu::outb(PIT_COMMAND, PIT_ONESHOT) };
-    // SAFETY: (DEVICE) channel 2's counter, low byte then high byte as the command
-    // just asked for. The second write starts it.
-    unsafe { cpu::outb(PIT_CHANNEL2, count as u8) };
-    // SAFETY: (DEVICE) as above, the high byte.
-    unsafe { cpu::outb(PIT_CHANNEL2, (count >> 8) as u8) };
-
-    let start = cpu::rdtsc();
-    let mut spins = 0u32;
-    while !pit_finished() {
-        spins = spins.saturating_add(1);
-        // A read of port 0x61 takes about a microsecond on real hardware,
-        // so ten milliseconds is some ten thousand spins and five million
-        // is a few seconds. A PIT that never finishes -- gated off, as
-        // Alder Lake and later may leave the 8254 -- is a machine that
-        // cannot be calibrated this way, not one to hang on.
-        if spins > 5_000_000 {
-            // SAFETY: (DEVICE) put port 0x61 back exactly as it was found.
-            unsafe { cpu::outb(PIT_GATE, saved) };
+    let mut stopped = false;
+    let measured = hpet::best_measured(|| {
+        // A PIT that did not count once is not waited for again.
+        if stopped {
             return None;
         }
-    }
-    let elapsed = cpu::rdtsc().checked_sub(start)?;
-
+        measure_tsc_by_pit(&mut stopped)
+    });
     // SAFETY: (DEVICE) put port 0x61 back exactly as it was found.
     unsafe { cpu::outb(PIT_GATE, saved) };
 
-    let hz = elapsed * 1000 / CALIBRATION_MILLIS;
-    // No x86-64 processor's TSC counts below 200 MHz. A rate under that is a
-    // PIT whose output was already high -- QEMU's `pit=off` reads so, and a
-    // gated 8254 may too -- and adopting it would make every delay a
-    // hundredth of its length and every timeout come at once.
+    let (hz, made) = measured?;
+    say_measured("the TSC", made);
+    // No x86-64 processor's TSC counts below 200 MHz. A guard: a rate under that is no
+    // PIT's count but what its ports read where there is none, as under QEMU's `pit=off`,
+    // and adopting it would make every delay a hundredth of its length and every timeout
+    // come at once.
     if hz < 200_000_000 {
         crate::console::println!(
             "  clock    WARNING: PIT channel 2 says the TSC runs at {hz} Hz, which no x86-64 processor does; the PIT is not counting"
@@ -845,6 +867,67 @@ fn calibrate_tsc() -> Option<u64> {
         return None;
     }
     Some(hz)
+}
+
+/// What channel 2's count stands at, and the TSC before and after it was latched.
+fn latched_pit() -> (u64, u16, u64) {
+    let before = cpu::rdtsc();
+    // SAFETY: (DEVICE) the 8254 command register: latch channel 2's count, which goes on.
+    unsafe { cpu::outb(PIT_COMMAND, PIT_LATCH) };
+    let after = cpu::rdtsc();
+    // SAFETY: (DEVICE) channel 2's counter port gives the latched count, low byte first.
+    let low = unsafe { cpu::inb(PIT_CHANNEL2) };
+    // SAFETY: (DEVICE) as above, the high byte, which ends the latch.
+    let high = unsafe { cpu::inb(PIT_CHANNEL2) };
+    (before, u16::from_le_bytes([low, high]), after)
+}
+
+/// One measurement of [`calibrate_tsc`], with channel 2's gate on. `None` if the whole
+/// count, 55 ms, was over before the end was read, and, with `stopped` set, if the PIT
+/// does not count.
+fn measure_tsc_by_pit(stopped: &mut bool) -> Option<hpet::Measured> {
+    let least = u16::try_from(PIT_HZ * CALIBRATION_MILLIS / 1000).ok()?;
+    // SAFETY: (DEVICE) the 8254 command register, programming channel 2 one-shot.
+    unsafe { cpu::outb(PIT_COMMAND, PIT_ONESHOT) };
+    // SAFETY: (DEVICE) channel 2's counter, low byte then high byte as the command
+    // just asked for: 0, which is the longest count, 65,536.
+    unsafe { cpu::outb(PIT_CHANNEL2, 0) };
+    // SAFETY: (DEVICE) as above, the high byte, which starts it.
+    unsafe { cpu::outb(PIT_CHANNEL2, 0) };
+    // Loaded at the channel's next tick, under a microsecond from here: once read, it is.
+    let _ = latched_pit();
+    // The command set its output low. High already, there is no PIT, or 55 ms passed.
+    if pit_finished() {
+        return None;
+    }
+
+    let (before, first, started) = latched_pit();
+    let mut spins = 0u32;
+    let (ending, counted, ended) = loop {
+        let (ending, count, ended) = latched_pit();
+        let counted = first.wrapping_sub(count);
+        if counted >= least {
+            break (ending, counted, ended);
+        }
+        spins = spins.saturating_add(1);
+        // Three port accesses take some three microseconds on real hardware, so ten
+        // milliseconds is some three thousand spins and a million is a few seconds.
+        // A PIT that never counts -- gated off, as Alder Lake and later may leave the
+        // 8254 -- is a machine that cannot be calibrated this way, not one to hang on.
+        if spins > 1_000_000 {
+            *stopped = true;
+            return None;
+        }
+    };
+    // Its output is high once the count is over, and from then on it says nothing of how
+    // long that is ago.
+    if pit_finished() {
+        return None;
+    }
+    let slack = started.checked_sub(before)? + ended.checked_sub(ending)?;
+    let window = ending.checked_sub(started)? + slack / 2;
+    let hz = hpet::measured_hz(window, u64::from(counted), PIT_HZ)?;
+    Some(hpet::Measured { hz, slack, window })
 }
 
 /// Read one of the HPET's 64-bit registers.

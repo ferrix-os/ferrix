@@ -51,7 +51,7 @@ pub struct Report {
     /// A wake's walk over a bucket, nanoseconds per entry it looked at.
     pub walk_ns: u64,
     /// Waits of case 14 that ended [`RACE_LATE_NANOS`] or more after their
-    /// wake, but not by their deadline: not failed, only said (fl-117).
+    /// wake on a processor that stalled meanwhile: not failed, only said (fl-117).
     pub late: u32,
     /// The latest of them, in microseconds after its wake.
     pub latest_us: u64,
@@ -106,12 +106,14 @@ const RACE_WAIT_NANOS: u64 = 200_000_000;
 /// and a wait that sleeps on to its deadline ends just under
 /// [`RACE_WAIT_NANOS`] after a wake made just after it began.
 const RACE_LATE_NANOS: u64 = 100_000_000;
-/// How long after its own deadline such a wait ends: a wait whose wake was lost
-/// is ended by that deadline and nothing else, and so within this. One that ends
-/// before it was woken, and one that ends later still was on a processor that
-/// did not run, as a host leaves a virtual one, or was not made to (fl-117):
-/// those are counted apart ([`Report::late`]).
-const RACE_OVERDUE_NANOS: u64 = 20_000_000;
+/// A gap between two looks of a racer's metronome that says its processor did not run:
+/// far over the 5 ms it sleeps, far under [`RACE_LATE_NANOS`].
+const RACE_STALL_NANOS: u64 = 25_000_000;
+/// How long a metronome sleeps between two looks.
+const RACE_BEAT_NANOS: u64 = 5_000_000;
+/// When each racer's processor was last found to have stalled, or 0 ([`metronome`]).
+static RACE_STALLED_AT: [core::sync::atomic::AtomicU64; 2] =
+    [const { core::sync::atomic::AtomicU64::new(0) }; 2];
 /// Case 14's process, for its racers.
 static RACE_PROCESS: SpinLock<Option<Arc<Process>>> = SpinLock::new(None);
 /// One side's cell of a race's two: side 0's for 0, side 1's for anything
@@ -1163,7 +1165,14 @@ fn a_word_is_faulted_in_only_when_its_page_is_not_there(
 /// for its round returned, with its word at the round, was a wake lost
 /// between the waiter's last look and its block: woken wins over a timeout
 /// in `wait_on`, so a lost wake whose mark was made comes back as woken, late.
-/// Only within [`RACE_OVERDUE_NANOS`] of the deadline, which is what ends it.
+///
+/// Unless its processor did not run meanwhile, as a host leaves a virtual one: a
+/// [`metronome`] beside each racer, woken by the timer alone, says so, and the wait is
+/// counted apart ([`Report::late`]). Without it a machine stopped for 150 ms was reported
+/// as a lost wake, in three boots of twelve stopped on purpose (fl-117).
+///
+/// The order itself, with every interleaving, is `src/tests/loom`'s
+/// `an_address_wait_is_never_lost`.
 ///
 /// Verifies: L.user.246
 fn a_wake_racing_a_block_is_never_lost(a: &Side) -> Result<(), &'static str> {
@@ -1176,19 +1185,18 @@ fn a_wake_racing_a_block_is_never_lost(a: &Side) -> Result<(), &'static str> {
     for side in 0..2 {
         race_side(&RACE_WOKE, side).store(0, Ordering::SeqCst);
         race_side(&RACE_END, side).store(0, Ordering::SeqCst);
+        race_side(&RACE_STALLED_AT, side).store(0, Ordering::SeqCst);
         let cpu = side % processors;
         let only = ferrix_sched::CpuSet::of(cpu);
-        let task = sched::spawn_on(
-            "addrwait racer",
-            racer,
-            side,
-            ferrix_sched::NICE_0_WEIGHT,
-            cpu,
-            only,
-        )
-        .map_err(|_| "addrwait: could not start a racer")?;
-        crate::fallible::try_push(&mut racers, task)
-            .map_err(|_| "addrwait: no memory for the racers")?;
+        for (name, body) in [
+            ("addrwait metronome", metronome as fn(usize)),
+            ("addrwait racer", racer),
+        ] {
+            let task = sched::spawn_on(name, body, side, ferrix_sched::NICE_0_WEIGHT, cpu, only)
+                .map_err(|_| "addrwait: could not start a racer")?;
+            crate::fallible::try_push(&mut racers, task)
+                .map_err(|_| "addrwait: no memory for the racers")?;
+        }
     }
     let deadline = crate::timer::now_nanos().saturating_add(PATIENCE_NANOS);
     let failed = || RACE_END.iter().any(|end| end.load(Ordering::SeqCst) > 1);
@@ -1207,6 +1215,10 @@ fn a_wake_racing_a_block_is_never_lost(a: &Side) -> Result<(), &'static str> {
             return Err("addrwait: a racer did not stop after the other failed");
         }
         sched::sleep_for(1_000_000);
+    }
+    // The metronomes too, which see it a beat later.
+    for racer in &racers {
+        sched::wait_until_gone(racer, PATIENCE_NANOS)?;
     }
     drop(racers);
     *RACE_PROCESS.lock() = None;
@@ -1233,6 +1245,30 @@ fn a_wake_racing_a_block_is_never_lost(a: &Side) -> Result<(), &'static str> {
         }
     }
     Ok(())
+}
+
+/// Beside racer `side`, on its processor, until both racers have ended: note when two looks
+/// [`RACE_BEAT_NANOS`] apart were [`RACE_STALL_NANOS`] or more. Nothing but the timer wakes
+/// it, so a wake lost beside it does not stop it, and a processor that is not run does.
+fn metronome(side: usize) {
+    use core::sync::atomic::Ordering;
+    let mut last = crate::timer::now_nanos();
+    while RACE_END.iter().any(|end| end.load(Ordering::SeqCst) == 0) {
+        sched::sleep_for(RACE_BEAT_NANOS);
+        let now = crate::timer::now_nanos();
+        if now.saturating_sub(last) >= RACE_STALL_NANOS {
+            race_side(&RACE_STALLED_AT, side).store(now, Ordering::SeqCst);
+        }
+        last = now;
+    }
+}
+
+/// Whether racer `side`'s processor stalled since `since`: asked once its metronome has had
+/// time to say so.
+fn stalled_since(side: usize, since: u64) -> bool {
+    use core::sync::atomic::Ordering;
+    sched::sleep_for(4 * RACE_BEAT_NANOS);
+    race_side(&RACE_STALLED_AT, side).load(Ordering::SeqCst) > since
 }
 
 /// A racer of case 14: `side` 0 starts each round by waking side 1's word,
@@ -1285,7 +1321,8 @@ fn race(side: usize) -> Result<u32, u32> {
             if seen == round {
                 break;
             }
-            let until = crate::timer::now_nanos().saturating_add(RACE_WAIT_NANOS);
+            let began = crate::timer::now_nanos();
+            let until = began.saturating_add(RACE_WAIT_NANOS);
             crate::syscall::uaccess::copy_to_user(
                 process.space(),
                 deadline_at,
@@ -1310,13 +1347,13 @@ fn race(side: usize) -> Result<u32, u32> {
             let late = race_side(&RACE_WOKE, peer).load(Ordering::SeqCst) >= round
                 && after >= RACE_LATE_NANOS
                 && read(mine)? == round;
-            let lost = late && (until..until.saturating_add(RACE_OVERDUE_NANOS)).contains(&now);
+            let lost = late && !stalled_since(side, began);
             if lost {
                 crate::console::println!(
                     "  addrwait round {round}: a wait ended {} us after its wake returned and {} \
-                     us after its own deadline, as {answer:?}",
+                     us after it began, on a processor that ran all the while, as {answer:?}",
                     after / 1_000,
-                    (now - until) / 1_000
+                    now.saturating_sub(began) / 1_000
                 );
             } else if late {
                 let _ = RACE_LATE.fetch_add(1, Ordering::SeqCst);

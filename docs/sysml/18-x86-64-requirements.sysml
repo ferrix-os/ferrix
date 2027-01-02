@@ -1367,14 +1367,21 @@ package FerrixX8664Requirements {
         requirement <'L.x86_64.34'> lapicTimerCalibrated : ItemLowLevel {
             attribute :>> statement = "init shall enable the boot processor's local
                 APIC at task priority 0, and calibrate shall measure its timer's
-                rate over 10 ms of the counter, so that arm(n) fires n ns later by
-                the counter.";
+                rate over at least 10 ms of the counter and by the time that passed, each
+                access of the timer between two readings of the counter; where those of the
+                first and the last access are together over a two hundredth of the window
+                apart, as on a virtual processor that was not run there, it shall measure
+                again, at most 8 times, and take the one with the least, so that arm(n) fires
+                n ns later by the counter.";
             attribute :>> criterion = "250 ticks of a 1 ms periodic timer, timed by
                 the counter, measure within 25% of 1000 Hz, with 0 unclaimed
-                interrupts.";
+                interrupts; and a 10 ms one-shot, one of twenty, is within a twentieth of it
+                by the counter. On the host, a measurement that was interrupted is made
+                again, and the least interrupted is taken where none was good. Control: the
+                rate stored a tenth too high -- 'each fired more than a twentieth late'.";
             attribute :>> parent = "H.SCHED.5";
             attribute :>> unit = ("arch::x86_64::apic::init",
-                "arch::x86_64::apic::calibrate",
+                "arch::x86_64::apic::calibrate", "arch::x86_64::apic::measure_timer",
                 "arch::x86_64::apic::arm");
         }
         requirement <'L.x86_64.35'> lapicTimerOneShot : ItemLowLevel {
@@ -1423,8 +1430,11 @@ package FerrixX8664Requirements {
                 times ratio), or failing that leaf 0x16's base frequency, an
                 approximation Linux makes only for models it names; else a 64-bit
                 HPET at its stated period; else the TSC measured against a 32-bit
-                HPET. The PIT wait shall end after 5,000,000 polls and the HPET
-                measurement's after 20,000,000.";
+                HPET. The PIT wait shall end after 1,000,000 polls and the HPET
+                measurement's after 20,000,000; either is made again as L.x86_64.34's is
+                where the processor stopped within a reading. Against the PIT the TSC is set
+                beside the count channel 2 stands at, latched, at both ends of at least 10 ms of
+                a count of 65,536; one that is over by then is no measurement, and is made again.";
             attribute :>> criterion = "counter_hz agrees with a reference the
                 counter was not calibrated from, within a stated tolerance, on each
                 path a gate boots. Made-up CPUID leaves give the crystal's rate,
@@ -1440,6 +1450,10 @@ package FerrixX8664Requirements {
                 "arch::x86_64::clock::invariant_tsc",
                 "arch::x86_64::clock::kvm_facts",
                 "arch::x86_64::clock::calibrate_tsc_against_hpet",
+                "arch::x86_64::clock::say_measured",
+                "arch::x86_64::clock::measure_tsc_by_hpet",
+                "arch::x86_64::clock::measure_tsc_by_pit",
+                "arch::x86_64::clock::latched_pit",
                 "arch::x86_64::clock::start_tsc",
                 "arch::x86_64::clock::pit_finished",
                 "arch::x86_64::clock::calibrate_tsc",

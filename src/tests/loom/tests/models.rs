@@ -304,3 +304,92 @@ fn regroup_a_counted_move_reads_its_job() {
 fn regroup_control_without_the_order() {
     regroup(false);
 }
+
+// ---------------------------------------------------------------------------
+// The address wait: a wake of a task by name (`user::address_wait`, L.user.246)
+// ---------------------------------------------------------------------------
+
+/// Which of the pair's two fences are there.
+#[derive(Clone, Copy)]
+struct Fences {
+    /// The waiter's, between `BLOCKED` and its last look.
+    waiter: bool,
+    /// The waker's, between the mark and its read of the state.
+    waker: bool,
+}
+
+/// One wait against one wake, with nothing of a queue between them: the waiter marks its
+/// task blocked, fences and looks at its sleeper's `woken`; the waker marks `woken`,
+/// fences, and makes the task runnable if it finds it blocked. Either the look finds the
+/// mark or the wake finds the task blocked.
+///
+/// The waiter that looked and found the mark takes its `BLOCKED` back; one that did not
+/// switches away, which the run queue's lock orders against a wake (`sched::wake`).
+///
+/// Kernel sites: `sched::wait::WaitQueue::wait_on_any` (the state, the fence, `ready`) and
+/// `user::address_wait::Sleeper::rouse` (the mark, the fence, `sched::wake`'s look at the
+/// state in `wake_at_home`).
+fn an_address_wait(fences: Fences) {
+    model(move || {
+        let state = Arc::new(AtomicU8::new(RUNNABLE));
+        let woken = Arc::new(AtomicBool::new(false));
+        let roused = Arc::new(AtomicBool::new(false));
+        let waker = {
+            let (state, woken, roused) =
+                (Arc::clone(&state), Arc::clone(&woken), Arc::clone(&roused));
+            thread::spawn(move || {
+                if woken
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_err()
+                {
+                    return;
+                }
+                if fences.waker {
+                    fence(Ordering::SeqCst);
+                }
+                if state.load(Ordering::Relaxed) == BLOCKED {
+                    roused.store(true, Ordering::Relaxed);
+                }
+            })
+        };
+        state.store(BLOCKED, Ordering::Relaxed);
+        if fences.waiter {
+            fence(Ordering::SeqCst);
+        }
+        let found = woken.load(Ordering::Acquire);
+        waker.join().unwrap();
+        assert!(
+            found || roused.load(Ordering::Relaxed),
+            "an address wait looked before its mark and blocked after its wake"
+        );
+    });
+}
+
+/// The kernel's order: every interleaving ends the wait.
+#[test]
+fn an_address_wait_is_never_lost() {
+    an_address_wait(Fences {
+        waiter: true,
+        waker: true,
+    });
+}
+
+/// The control: without the waker's fence `loom` must find the wake lost.
+#[test]
+#[should_panic(expected = "looked before its mark and blocked after its wake")]
+fn an_address_wait_control_the_waker_without_its_fence() {
+    an_address_wait(Fences {
+        waiter: true,
+        waker: false,
+    });
+}
+
+/// The control: nor does the waker's alone do.
+#[test]
+#[should_panic(expected = "looked before its mark and blocked after its wake")]
+fn an_address_wait_control_the_waiter_without_its_fence() {
+    an_address_wait(Fences {
+        waiter: false,
+        waker: true,
+    });
+}

@@ -8,7 +8,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 | Architecture | Profile | Unreached | Argued | Hardware absent | Needs a test |
 |---|---|---:|---:|---:|---:|
-| x86_64 | coverage | 1649 | 344 | 207 | **1098** |
+| x86_64 | coverage | 1640 | 344 | 202 | **1094** |
 | aarch64 | debug | 554 | 279 | 125 | **150** |
 | armv7a | debug | 831 | 343 | 286 | **202** |
 
@@ -18,7 +18,7 @@ The statements in the certified item that the measured suite did not reach, on e
 
 ## x86_64
 
-**1649** unreached statements, coverage profile.
+**1640** unreached statements, coverage profile.
 
 *This file does not say which commit, compiler or kernel profile it was measured on: it was written before `coverage-report.py` recorded them (finding F-134).*
 
@@ -28,8 +28,8 @@ The statements in the certified item that the measured suite did not reach, on e
 | Reached only when the kernel is stopping | 139 | 8% |
 | Reached only when something has already failed | 59 | 4% |
 | Run, and credited to another line | 5 | 0% |
-| Hardware the measured machine does not have | 207 | 13% |
-| Needs a test | 1098 | 67% |
+| Hardware the measured machine does not have | 202 | 12% |
+| Needs a test | 1094 | 67% |
 
 ### x86_64: Unreachable on the measured architecture — 141 statements
 
@@ -107,7 +107,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `core` | `mm.rs` |
 | 1 | `core` | `user/space.rs` |
 
-### x86_64: Hardware the measured machine does not have — 207 statements
+### x86_64: Hardware the measured machine does not have — 202 statements
 
 **Not a justification, a configuration statement.** Enumeration and setup for devices this QEMU invocation does not present. A different machine would reach some of it, so the honest closure is either to measure on a machine that has the hardware or to state which devices the claim excludes.
 
@@ -118,7 +118,6 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 37 | `item` | `discovery/pci.rs` |
 | 12 | `core` | `arch/x86_64/speculation.rs` |
 | 6 | `core` | `discovery/fdt.rs` |
-| 5 | `core` | `arch/x86_64/clock.rs` |
 | 3 | `item` | `init.rs` |
 | 3 | `item` | `main.rs` |
 | 2 | `core` | `arch/x86_64/console.rs` |
@@ -130,7 +129,7 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 1 | `item` | `discovery/smbios.rs` |
 | 1 | `core` | `iommu.rs` |
 
-### x86_64: Needs a test — 1098 statements
+### x86_64: Needs a test — 1094 statements
 
 **The real gap.** No argument covers these; they are reachable on the measured configuration and nothing exercised them. This is the number that has to reach zero for DO-178C table A-7 objective 5. [COVERAGE-WORKLIST.md](COVERAGE-WORKLIST.md) groups them by module.
 
@@ -147,9 +146,9 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 38 | `item` | `discovery/pci/virtio.rs` |
 | 32 | `core` | `object/channel.rs` |
 | 30 | `core` | `arch/x86_64/speculation.rs` |
-| 28 | `core` | `arch/x86_64/clock.rs` |
 | 28 | `core` | `arch/x86_64/trap.rs` |
 | 26 | `core` | `sched/queue.rs` |
+| 24 | `core` | `arch/x86_64/clock.rs` |
 | 24 | `core` | `console/output.rs` |
 | 24 | `item` | `init.rs` |
 | 23 | `core` | `arch/x86_64/cpu.rs` |
@@ -163,14 +162,13 @@ Justified, line by line. The statement runs, and a test shows what it does, but 
 | 13 | `core` | `sched/mod.rs` |
 | 234 | | *and 47 more files* |
 
-### x86_64: argued line by line — 211 statements
+### x86_64: argued line by line — 206 statements
 
 From `coverage-argued-x86_64.json`. Each row is one argument, for the lines it names and no others; the category is the one it is counted in above.
 
 | File | Statements | Category | Why it is not reached |
 |---|---|---|---|
 | `arch/speculation.rs` | `fn Display for Names::fmt` +12 | Unreachable on the measured architecture | `none` names an empty set of defences, which only a `--mitigations off` build records: on x86-64 every processor's plan in the certified build starts from the index clamps, the SWAPGS fence, the cleared entry registers and the RSB fill (`Plan::for_processor`, `x86_64/speculation.rs`), and no architecture's certified plan is empty -- ARMv7-A's and AArch64's hold the index clamp on every core, a Cortex-A7's included. That build is another configuration, not the one certified. |
-| `arch/x86_64/clock.rs` | `fn calibrate_tsc_against_hpet` +1, +6, +7, +15, +16 | Hardware the measured machine does not have | The whole of the measurement against the HPET, which `init` calls only for an invariant TSC or a 32-bit HPET; the measured TCG processor has neither. Gate 6 under KVM runs it on every boot, as its `calibrated against the HPET` line says. The PIT's measurement beside it is reached, by the suite's `boot-legacy` gate on a q35 with `hpet=off`. |
 | `arch/x86_64/clock.rs` | `fn open_hpet` +13 | Reached only when something has already failed | The loop's second pass: the HPET's main counter read the same value twice in a row. At the 10 MHz or more the HPET specification requires, one read through the device window takes longer than a tick, so a counter that is counting always differs on the next read. What it defends against is a timer block firmware left present but stopped, which it reports as an error after a million reads instead of dividing by zero elapsed time later. |
 | `arch/x86_64/console.rs` | `fn drain` +3 | Hardware the measured machine does not have | As line 186, for `drain`: the second pass waits for the shift register, and QEMU's port reports the transmitter idle on the first read. The function's own comment says so: harmless under QEMU, whose port sends instantly. |
 | `arch/x86_64/console.rs` | `fn write_byte` +2 | Hardware the measured machine does not have | The row is the loop's second and later passes, for a transmit holding register still full when a byte is to be written. QEMU's 16550 passes each byte to its character device as it is written and reports the register empty again at once, so the first read of the line status always finds room. A real UART at 115200 baud is busy for 87 us a byte. |

@@ -1619,7 +1619,7 @@ pub(super) fn check_address_waits() {
     println!(
         "  addrwait {} waits woken across {} processes, by mapping and by handle, \
          {} refusals as specified, a wake's walk {} ns per entry; {} waits ended late of \
-         their wake and not by their deadline, the latest by {} us",
+         their wake on a processor that had stalled, the latest by {} us",
         report.woken,
         report.processes,
         report.refusals,
@@ -2449,6 +2449,43 @@ pub(super) fn check_one_shot(interval_nanos: u64) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// A one-shot is as long as was asked, by the counter, to a twentieth: the best of
+/// [`TRIES`](check_a_one_shots_length), since a host can only make one late, and the first
+/// that is right is enough.
+///
+/// The rate of ticks below cannot show it: they are a schedule, so a timer that runs slow
+/// makes each late and not fewer. A boot whose timer had been measured a fifth too fast
+/// passed it, and failed in stage 12 by a deadline 50 ms late (fl-116).
+///
+/// Its negative control: `apic::calibrate` storing a rate a tenth too high.
+///
+/// Verifies: `L.x86_64.34`
+fn check_a_one_shots_length() -> Result<(), &'static str> {
+    const ASKED_NANOS: u64 = 10_000_000;
+    const TRIES: u32 = 20;
+    for _ in 0..TRIES {
+        let before = timer::ticks();
+        let started = timer::now_nanos();
+        timer::after(ASKED_NANOS);
+        let mut spins: u64 = 0;
+        while !wait_unless(|| timer::ticks() != before) {
+            spins = spins.saturating_add(1);
+            if spins > 10_000_000 {
+                timer::stop();
+                return Err("a one-shot timer never fired");
+            }
+        }
+        let took = timer::now_nanos().saturating_sub(started);
+        if took < ASKED_NANOS - ASKED_NANOS / 20 {
+            return Err("a one-shot timer fired more than a twentieth early");
+        }
+        if took <= ASKED_NANOS + ASKED_NANOS / 20 {
+            return Ok(());
+        }
+    }
+    Err("twenty one-shot timers each fired more than a twentieth late")
+}
+
 /// How long the skipped-arm check gives a timer interrupt to arrive after its
 /// deadline: an emulated processor on a loaded host, not the skip, which adds
 /// nothing (`timer::ARMED`). Far below the long one-shot, so a short one
@@ -2679,6 +2716,7 @@ pub(super) fn timer_check() -> Result<u64, &'static str> {
     }
 
     check_one_shot(INTERVAL_NANOS)?;
+    check_a_one_shots_length()?;
 
     let before = timer::ticks();
     let started = timer::now_nanos();

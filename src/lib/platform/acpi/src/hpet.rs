@@ -109,5 +109,48 @@ pub fn measured_hz(counted: u64, reference_ticks: u64, reference_hz: u64) -> Opt
     u64::try_from(hz).ok().filter(|&hz| hz != 0)
 }
 
+/// One measurement of a counter's rate against a reference's, and how much it can be
+/// trusted.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Measured {
+    /// The rate it found.
+    pub hz: u64,
+    /// How long the readings took that it takes for made at one time, in ticks of the
+    /// clock they were timed by.
+    pub slack: u64,
+    /// How long it measured, in the same ticks.
+    pub window: u64,
+}
+
+/// Measurements made at most, before the best of them is taken.
+pub const MEASUREMENTS: u32 = 8;
+
+/// The best of up to [`MEASUREMENTS`] of `measure`: the first whose slack is within a two
+/// hundredth of its window, or else the one with the least. `None` if none was made.
+///
+/// A processor that stops between two readings meant to be one -- a hypervisor's that is
+/// not run, or any in firmware's management mode -- measures a rate that is wrong by all
+/// of the pause, and nothing shows it later but times that are off. The slack shows it.
+///
+/// The rate, and how many measurements were asked for, which a caller says where it was
+/// more than one: that rate is what a boot's deadlines are all made of.
+pub fn best_measured(mut measure: impl FnMut() -> Option<Measured>) -> Option<(u64, u32)> {
+    let mut best: Option<Measured> = None;
+    let mut asked = 0;
+    while asked < MEASUREMENTS {
+        asked += 1;
+        let Some(made) = measure() else {
+            continue;
+        };
+        if best.is_none_or(|best| made.slack < best.slack) {
+            best = Some(made);
+        }
+        if made.slack.saturating_mul(200) <= made.window {
+            break;
+        }
+    }
+    best.map(|best| (best.hz, asked))
+}
+
 #[cfg(test)]
 mod tests;

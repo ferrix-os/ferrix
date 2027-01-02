@@ -1207,7 +1207,8 @@ pub fn retired_for_check() -> usize {
 // CHECKS-ONLY: fs/btrfs_write_check/poison_check.rs; home: mm
 /// Forget the last `count` retirements, which the calling check made itself
 /// ([`forget_checked_retirements`]). Each of those frames goes back to the
-/// allocator, so none may still be in use: a retired page kept in its object
+/// allocator, but one still charged to a job -- a page kept in its object --
+/// which goes back when that lets go of it. One the kernel itself still uses
 /// has to be dropped first.
 pub fn forget_retired_for_check(count: usize) {
     forget_checked_retirements(count);
@@ -1366,7 +1367,9 @@ fn forget_checked_retirements(count: usize) {
         let keep = filled.saturating_sub(count);
         for slot in RETIRED.iter().take(filled).skip(keep) {
             let stored = slot.swap(0, Ordering::Relaxed);
-            if stored != 0 {
+            // One charged to a job is its page still, and goes back with it: freed here
+            // it would be freed twice, and its job's slot kept for good.
+            if stored != 0 && frames.owner(stored - 1) == crate::object::quota::NONE {
                 let _ = frames.deallocate(stored - 1, 0);
             }
         }

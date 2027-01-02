@@ -12,7 +12,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 
 | Module | x86_64 | aarch64 | armv7a | Files |
 |---|---:|---:|---:|---:|
-| [`arch/x86_64`](#archx86_64) | 394 | - | - | 17 |
+| [`arch/x86_64`](#archx86_64) | 390 | - | - | 17 |
 | [`sched`](#sched) | 149 | 2 | 2 | 11 |
 | [`discovery`](#discovery) | 124 | 96 | 116 | 9 |
 | [`syscall`](#syscall) | 111 | 8 | 8 | 3 |
@@ -37,7 +37,7 @@ Counts are statements unreached by the whole suite on that architecture. A dash 
 | [`audit`](#audit) | 1 | - | - | 1 |
 | [`signal_frame`](#signal_frame) | - | - | 1 | 1 |
 | [`src`](#src) | 1 | 1 | 1 | 1 |
-| **Total** | **1098** | **150** | **202** | 78 |
+| **Total** | **1094** | **150** | **202** | 78 |
 
 ---
 
@@ -129,8 +129,8 @@ Code changed after the last measurement, listed in `coverage-owed.json`. Its lin
 | `arch/x86_64/msrlog.rs` | `core` | 65 | - | - | 65 | `fn intel` +2, +4; `fn start` +4, +5, +8, +12, +15, +19, +20, +24, +25, +27; `fn run` +0, +2, +4, +7, +10; `fn read` +2, +3; `fn log_once` +3, +6, +7, +8, +12, +13, +16, +18, +22, +23, +24, +27, +28, +31, +32, +35, +36, +39, +41, +44, +47, +48, +52, +56, +57, +58, +59, +62; `fn say_limit` +3, +6; `fn say_reasons` +1, +2; `fn Display for ReasonNames::fmt` +0, +3, +5, +7, +8, +9, +12, +13, +15, +16, +19; `fn Display for Milliwatts::fmt` +0, +1, +2 |
 | `arch/x86_64/mod.rs` | `core` | 38 | - | - | 38 | `fn check_machine` +8; `fn power_status` +3; `fn power_claim` +1, +3, +8; `fn power_set` +1, +5; `fn power_read` +1, +5; `fn power_unserved` +1, +2; `fn init_traps` +9, +12; `fn enable_hwp_and_say` +2, +3, +14, +19; `fn take_console_byte` +0, +2; `fn unmask_console_line` +0, +2, +3; `fn restore_console_line` +0, +1; `fn system_call` +52, +53, +57; `fn shutdown` +7; `fn reset` +19, +26; `fn settle_briefly` +2; `fn IrqControl for Irq::restore` +4; `fn cheap_counter` +0; `fn clean_for_device` +0, +2; `fn flush_for_device` +0, +2; `fn init_watchdogs` +0 |
 | `arch/x86_64/speculation.rs` | `core` | 30 | - | - | 30 | `fn offered` +15, +37; `fn Plan::for_processor` +35; `fn bhi` +7; `fn Display for Exposure::fmt` +3, +4; `fn mds_exposure` +4, +5, +6, +8; `fn bhi_exposure` +3, +4, +5, +7; `fn VectorLeak::describe` +4, +5, +6, +7; `fn vector_facts` +14, +17; `fn vector_leak` +5, +13; `fn apply` +3, +4, +8, +13, +18; `fn apply_vector_cover` +3, +6; `fn switch_barrier` +2 |
-| `arch/x86_64/clock.rs` | `core` | 28 | - | - | 28 | `fn init` +6, +28; `fn kvm_word` +8, +11, +14, +17; `fn kvm_time_page` +0, +2, +3, +4, +8, +15, +16, +17, +20; `fn kvm_time_page_registered` +1; `fn kvm_facts` +18; `fn calibrate_tsc_against_hpet` +3, +11; `fn start_tsc` +10; `fn cpuid_tsc_hz` +3, +7, +8; `fn rate_of_leaves` +9, +10, +12, +13; `fn calibrate_tsc` +12 |
 | `arch/x86_64/trap.rs` | `core` | 28 | - | - | 28 | `struct TrapFrame` +4, +5, +6, +7, +8, +9, +10, +11, +12, +13, +14, +15, +16, +17, +18, +19, +20, +21, +22, +23, +24; `fn ferrix_trap_entry` +17, +18, +20, +27; `fn fault_signal` +11; `fn report_trap` +0, +33 |
+| `arch/x86_64/clock.rs` | `core` | 24 | - | - | 24 | `fn init` +6, +28; `fn kvm_word` +8, +11, +14, +17; `fn kvm_time_page` +0, +2, +3, +4, +8, +15, +16, +17, +20; `fn kvm_time_page_registered` +1; `fn kvm_facts` +18; `fn cpuid_tsc_hz` +3, +7, +8; `fn rate_of_leaves` +9, +10, +12, +13 |
 | `arch/x86_64/cpu.rs` | `core` | 23 | - | - | 23 | `fn x87_in_use` +4; `fn permit_user_base_writes_for_check` +0, +1, +2; `fn read_preference` +4, +7; `fn hwp_request` +2, +3, +7, +8; `fn enable_hwp` +6, +10, +12, +17, +18, +19; `fn checked_read_resume` +2; `fn checked_write_resume` +2, +7; `fn write_cr4` +0; `fn read_cr3` +6; `fn triple_fault` +0; `fn write_breakpoint_address` +12 |
 | `arch/x86_64/msrlog/decode.rs` | `core` | 21 | - | - | 21 | `fn Units::from_raw` +2, +3, +4; `fn Units::milliwatts` +1; `fn Units::window_millis` +2, +3; `fn limit` +1, +2, +3, +6; `fn vr_current` +1; `fn power_info` +2, +3, +4; `fn reasons` +2, +3; `fn perf_status` +1, +2, +3; `fn thermal` +4, +7 |
 | `arch/x86_64/apic.rs` | `core` | 16 | - | - | 16 | `fn choose_mode` +3, +5, +9; `fn enter_mode` +7, +10, +11, +13; `fn leave_x2apic` +6; `fn xapic_locked` +5, +6, +9; `fn read_reg` +2; `fn IoApicInput::route` +9; `fn issue` +4, +5, +6 |

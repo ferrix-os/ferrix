@@ -4097,10 +4097,12 @@ package FerrixMemoryRequirements {
                 200 ms, well under the 1 s recheck; no wait times out with its word
                 at the round and the other racer's wake for it made (the `addrwait`
                 line, case 14; a rouse that marks and does not wake fails it). A wait
-                that ends before its deadline, or 20 ms and more after it, was on a
-                processor that did not run, and is not counted as one: what a wake lost
-                between mark and block leaves waiting is ended by the deadline alone. Such
-                waits, 100 ms and more after their wake, are counted in the line.";
+                that ends 100 ms and more after its wake is one lost, unless a task beside
+                the racer that the timer alone wakes every 5 ms was itself kept 25 ms or
+                more: then its processor did not run, and the wait is counted in the line.
+                And with every interleaving of the four accesses under loom: one side or the
+                other finds the other, and with either fence left out neither may
+                (src/tests/loom, an_address_wait_is_never_lost and its two controls).";
             attribute :>> parent = "H.OBJ.20";
             attribute :>> unit = ("user::address_wait::Sleeper::rouse",
                 "user::address_wait::sleep", "sched::wait::WaitQueue::wait_on_any");

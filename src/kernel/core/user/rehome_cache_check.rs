@@ -41,7 +41,20 @@ const CASES: u64 = 17;
 /// The first thing that was not so, by name.
 // CHECKS-ONLY: syscall/rehome_check.rs
 pub fn run() -> Result<u64, &'static str> {
-    cases().map(|()| CASES)
+    // What the checks before left to the reaper may give a slot back meanwhile.
+    crate::sched::wait_until_reaper_quiet(crate::sched::REAPER_PATIENCE_NANOS)?;
+    let slots = quota::live_slots();
+    cases()?;
+    // Each case's jobs are gone with it, and a slot goes once nothing is charged to it:
+    // four stayed for good until 2027-01-02, by pages freed beside their object.
+    let until = crate::timer::now_nanos().saturating_add(1_000_000_000);
+    while quota::live_slots() != slots {
+        if crate::timer::now_nanos() >= until {
+            return Err("a case of the page cache's check left a page charged to its job");
+        }
+        crate::sched::sleep_for(1_000_000);
+    }
+    Ok(CASES)
 }
 
 /// One run of every case.

@@ -6226,7 +6226,7 @@ mod tests {
             "  clock    WARNING: the HPET's counter did not move; going on as if there were no HPET",
         );
         let pit = line(
-            "  clock    WARNING: PIT channel 2 never reached terminal count (gated 8254?); asking \
+            "  clock    WARNING: PIT channel 2 did not count (gated 8254?); asking \
              CPUID leaf 0x15/0x16 for the TSC's rate",
         );
         assert_eq!(

@@ -1081,10 +1081,17 @@ fn with_a_waiter(
             inner.queue().listed() != 0
         }
     };
-    while !there() && WAITER_ANSWER.lock().is_none() && crate::timer::now_nanos() < deadline {
+    // The look that found it there is the answer: a second one can come while the waiter
+    // is off its queue for a look of its own.
+    let arrived = loop {
+        if there() {
+            break true;
+        }
+        if WAITER_ANSWER.lock().is_some() || crate::timer::now_nanos() >= deadline {
+            break false;
+        }
         crate::sched::sleep_for(1_000_000);
-    }
-    let arrived = there();
+    };
     let acted = act();
     if on.is_some() {
         epoll::release_look_meet();
