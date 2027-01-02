@@ -1056,7 +1056,8 @@ fn restarted_netd(
         let kept = over_a_restart(watching, host)?;
         println!("  {arch}: one connection to the unit across netd's end: {kept}");
         // Long enough for a unit sent `CORE_OPEN` to answer it and be given its port.
-        watching.read_what_was_said(std::time::Duration::from_secs(5))?;
+        let while_it_may = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let _ = watching.read_more(while_it_may, |_| false)?;
         let lines: Vec<String> = watching
             .lines()
             .iter()
@@ -1106,24 +1107,31 @@ fn over_a_restart(watching: &mut qemu::Watching<'_>, host: u16) -> Result<String
             .and_then(|()| client.read_exact(&mut got))
             .map(|()| got == what)
     };
-    match ask(b"before netd ends\n") {
-        Ok(true) => {}
-        other => return Ok(format!("not answered before: {other:?}")),
+    // Past its time `netd` ends at the next thing that wakes it, which this client's asking
+    // is: that one is answered by the next `netd`.
+    let until = Instant::now() + Duration::from_secs(60);
+    let mut before = 0;
+    loop {
+        match ask(b"over netd's end\n") {
+            Ok(true) => before += 1,
+            other => return Ok(format!("not answered after {before} times: {other:?}")),
+        }
+        let second = Instant::now() + Duration::from_secs(1);
+        if watching.read_more(second, |after| {
+            after.iter().any(|line| line.contains(RESTARTED))
+        })? {
+            break;
+        }
+        if Instant::now() > until {
+            return Ok(format!("answered {before} times, and netd never ended"));
+        }
     }
-    // Past its time it ends at the next frame, which this client's is.
-    watching.read_what_was_said(Duration::from_secs(10))?;
     match ask(b"after netd ended\n") {
-        Ok(true) => {}
-        other => return Ok(format!("not answered after: {other:?}")),
+        Ok(true) if before > 1 => Ok(KEPT.to_owned()),
+        other => Ok(format!(
+            "answered {before} times to netd's end, then: {other:?}"
+        )),
     }
-    let ended = watching.read_more(Instant::now() + Duration::from_secs(5), |after| {
-        after.iter().any(|line| line.contains(RESTARTED))
-    })?;
-    Ok(if ended {
-        KEPT.to_owned()
-    } else {
-        "answered twice, and netd never ended".to_owned()
-    })
 }
 
 /// How many partitions and units `netd`'s first line in `lines` says it serves.

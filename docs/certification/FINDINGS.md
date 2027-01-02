@@ -5266,6 +5266,16 @@ item control, the kernel's count planted as every end, FIRED
 immutable property of the endpoint, which the kernel attests to every
 reader, is the later item change.
 
+*Note of 2027-01-02 (ledger 12919):* the limit is gone, and with no item
+change. `devmgr` reads the kernel's `FXSP` from each unit's end once, attested,
+before the first `netd`, and gives it with the end to every `netd`; an end
+without one is still taken for nothing. So a restarted `netd` serves the units
+by the same table, over the connections they had, and the row's case asks for
+that in place of the refusal; no `CORE_OPEN` on a unit's end, and no partition
+more than before, it asks as it did. The property of the endpoint is not
+needed for this: `devmgr` holds the card's device and starts `netd`, so a false
+word of its own would give it nothing it has not.
+
 ### F-133 — the safety manual says `max` stops the boot on a core its Spectre v2 barrier does not cover, and no code does
 *State: closed.*
 

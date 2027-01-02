@@ -30,6 +30,9 @@ mod six_tests;
 pub mod steer;
 #[cfg(test)]
 mod steer_tests;
+pub mod talk;
+#[cfg(test)]
+mod talk_tests;
 pub mod unit;
 
 /// The most partitions: the first, and the further ends `devmgr` keeps for `netd`.

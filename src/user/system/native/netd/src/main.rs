@@ -35,6 +35,7 @@ use ferrix_netring::{RingMemory, Wait};
 use ferrix_netswitch::kept::{self, Known as Addresses};
 use ferrix_netswitch::lease::Event as LeaseEvent;
 use ferrix_netswitch::steer::{Dropped, FromWire};
+use ferrix_netswitch::talk::{self, Does, End, Heard};
 use ferrix_netswitch::{MAX_PORTS, Ports, Route, Switch};
 use ferrix_rt::native::channel::{self, Channel};
 use ferrix_rt::native::handle::{Deadline, Object as _, OwnedHandle};
@@ -1110,19 +1111,18 @@ impl Netd {
     /// A unit's message: `UNIT_HELLO` is a start, which gets a fresh ring, the old one's
     /// memory unmapped and its frames dropped with it (NET.8), and the lease if one stands.
     ///
-    /// `on_pair`: it came on the kernel's pair. There a later `netd` takes a `UNIT_HELLO` for
-    /// a start of the unit, or for one an earlier `netd` left unread, and answers both with
-    /// `AGAIN`; everything else there is an earlier conversation's.
-    fn serve_unit(&mut self, unit: usize, on_pair: bool) {
+    /// What each message gets, by where it came, is [`talk::does`]'s to say. On the kernel's
+    /// pair a later `netd` takes a `UNIT_HELLO` for a start of the unit, or for one an earlier
+    /// `netd` left unread, and answers both with `AGAIN`.
+    fn serve_unit(&mut self, unit: usize, end: End) {
+        use ferrix_netswitch::unit::Said;
         let Some(port) = self.units.get(unit) else {
             return;
         };
-        let (channel, key) = if on_pair {
-            (&port.pair, KEY_UNIT)
-        } else if let Some(talk) = port.talk.as_ref() {
-            (talk, KEY_UNIT_TALK)
-        } else {
-            return;
+        let (channel, key) = match (end, port.talk.as_ref()) {
+            (End::Pair, _) => (&port.pair, KEY_UNIT),
+            (End::Own, Some(talk)) => (talk, KEY_UNIT_TALK),
+            (End::Own, None) => return,
         };
         // Room for the longest message a unit's pair carries, the kernel's declaration; a
         // longer one, or one with handles, is read whole and refused, never left queued
@@ -1153,56 +1153,46 @@ impl Netd {
         {
             let _ = channel.wait_async(&self.port, wake, key + unit as u64);
         }
-        let stale = on_pair && self.again;
-        // A start with the memory of the ring the unit had from an earlier `netd`.
-        if !on_pair
-            && let Some((length, 2)) = got
-            && bytes.get(..length) == Some(&ferrix_netswitch::unit::Said::Hello.encode())
-        {
-            let [ring, data, ..] = handles;
-            let given = [ring, data].map(|handle| OwnedHandle::from_raw(Kernel, handle));
-            self.start_unit(unit, Some(given));
+        let Some((length, held)) = got else {
             return;
-        }
-        // `Ready` for the ring on offer, its bell with it.
-        let ready = got.and_then(|(length, held)| {
-            let held = handles.get(..held)?;
-            ready_bell(bytes.get(..length)?, held)
-        });
-        if let Some(bell) = ready {
-            if !stale {
-                self.unit_ready(unit, bell);
+        };
+        let offered = port.offer.is_some();
+        // Owned from here, so that whatever is not taken below is closed.
+        let mut handles = handles
+            .into_iter()
+            .take(held)
+            .map(|handle| OwnedHandle::from_raw(Kernel, handle));
+        let (first, second) = (handles.next(), handles.next());
+        handles.for_each(drop);
+        // One past the room is none of a unit's: no byte stands for it.
+        let message = bytes.get(..length).unwrap_or(&[]);
+        let said = ferrix_netswitch::unit::later(message);
+        let heard = match held {
+            0 | 2 if said == Ok(Said::Hello) => Heard::Hello { memory: held == 2 },
+            1 if matches!(Message::decode(message), Ok(Message::Ready)) => Heard::Ready,
+            _ => Heard::Other,
+        };
+        match talk::does(self.again, offered, end, heard) {
+            Does::CallAgain => self.call_again(unit),
+            Does::Offer { in_memory } => {
+                let given = first.zip(second).filter(|_| in_memory);
+                self.start_unit(unit, given.map(|(ring, data)| [ring, data]));
             }
-            return;
-        }
-        for &handle in handles.iter().take(got.map_or(0, |(_, held)| held)) {
-            drop(OwnedHandle::from_raw(Kernel, handle));
-        }
-        // A message with handles, or past the room, is none of a unit's: a lone zero byte
-        // stands for it.
-        let heard = got.map(|(length, held)| {
-            let message = bytes.get(..length).filter(|_| held == 0).unwrap_or(&[0; 1]);
-            ferrix_netswitch::unit::later(message)
-        });
-        let said = match heard {
-            Some(Ok(said)) => Some(said),
-            Some(Err(_)) if stale => None,
-            Some(Err(why)) => {
+            Does::Use => {
+                if let Some(bell) = first {
+                    self.unit_ready(unit, Port::from_owned(bell));
+                }
+            }
+            Does::Pass => {}
+            Does::Refuse => {
+                let why = said
+                    .err()
+                    .unwrap_or(ferrix_netswitch::unit::Refused::NotAUnitsMessage);
                 self.drops = self.drops.saturating_add(1);
                 if self.drops <= SAID_DROPS {
                     ferrix_rt::notice!("netd     unit {unit}'s message refused: {why:?}");
                 }
-                None
             }
-            None => None,
-        };
-        if said != Some(ferrix_netswitch::unit::Said::Hello) {
-            return;
-        }
-        if stale {
-            self.call_again(unit);
-        } else {
-            self.start_unit(unit, None);
         }
     }
 
@@ -1457,10 +1447,10 @@ impl Netd {
                         self.serve_partition_cores((key - KEY_PARTITION_CORES) as usize);
                     }
                     key if (KEY_UNIT..KEY_UNIT + MAX_UNITS).contains(&key) => {
-                        self.serve_unit((key - KEY_UNIT) as usize, true);
+                        self.serve_unit((key - KEY_UNIT) as usize, End::Pair);
                     }
                     key if (KEY_UNIT_TALK..KEY_UNIT_TALK + MAX_UNITS).contains(&key) => {
-                        self.serve_unit((key - KEY_UNIT_TALK) as usize, false);
+                        self.serve_unit((key - KEY_UNIT_TALK) as usize, End::Own);
                     }
                     _ => {}
                 },

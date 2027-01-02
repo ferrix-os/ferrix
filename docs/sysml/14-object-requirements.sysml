@@ -4339,11 +4339,12 @@ package FerrixObjectRequirements {
                 those bytes and that sender, and put it back before the end is handed on, or stop
                 the boot.";
             attribute :>> criterion = "The boot check on every personality=user boot with a net
-                link; test-services --net: netd's line naming the kernel's declaration, and netd's
-                refusal of the unit's own later FXSP; ferrix-native-abi's declared host tests;
-                ferrix-netswitch's unit tests; the fuzz target native_declared. Controls: the
-                declaration written differs from the one read back: the boot stops
-                (d11p-n-397-fxsp); netd's writer rule removed:
+                link; test-services --net: netd's line naming the kernel's declaration, which
+                devmgr read once, attested, before the first netd and gives to each, a netd
+                started again naming it too, and netd's refusal of the unit's own later FXSP;
+                ferrix-native-abi's declared host tests; ferrix-netswitch's unit tests; the fuzz
+                target native_declared. Controls: the declaration written differs from the one
+                read back: the boot stops (d11p-n-397-fxsp); the reader's writer rule removed:
                 only_the_kernels_first_message_declares FAILED (d11p-s2-writer-2).";
             attribute :>> parent = "H.DEV.12";
             attribute :>> unit = ("boot_authority::the_first_is_the_kernels",
@@ -4381,8 +4382,8 @@ package FerrixObjectRequirements {
                 cannot form shall be the zero word, which devmgr refuses, keeping no end.";
             attribute :>> criterion = "ferrix-native-abi's host test
                 the_kernels_word_on_further_ends_reads_back_and_refuses_the_rest;
-                test-services --net: the unit served at boot, and netd started again refusing the
-                unit's end and serving no more partitions than the first (d11p-f147-row-7).
+                test-services --net: the unit served at boot, and netd started again knowing the
+                partitions and the units the first knew, and no more of either.
                 Control: the kernel's count planted as every end (each said a partition's): the
                 unit is served as no unit and the row FAILED (d11p-l1-ctl).";
             attribute :>> parent = "H.DEV.12";
