@@ -4423,8 +4423,8 @@ package FerrixObjectRequirements {
                 kernel reads any file of the startup archive by name, where a header of the
                 archive before its trailer is malformed or the trailer is missing; and with FX-0953
                 where what the image's builder says in sbin/.native-end, whether it was built with a
-                description, is not what is found. An image without that file shall be said to
-                be one.";
+                description, is not what is found, an empty file and any other letter among them. An
+                image without that file shall be said to be one.";
             attribute :>> criterion = "test-first-processes: an archive whose description's header is
                 damaged, every program before it whole, stops by name, as do one with the last
                 letter of the description's name changed and one with the builder's word
@@ -4467,10 +4467,12 @@ package FerrixObjectRequirements {
                 image loaded from the initramfs by the path asked for, and one process. Under
                 kernel_memory=retyped the job shall be promised memory before anything is made at its
                 expense: the frames asked for, or L.object.343's eighth. A further partition that
-                cannot be made shall be said and left out; the machine's shall stop the boot.";
+                cannot be made shall be said and left out, and one that cannot be started said and ended; the
+                machine's shall stop the boot.";
             attribute :>> criterion = "test-partitions: two, each with its domain, and one ends while the other goes on; and under
                 kernel_memory=retyped a second larger than the machine is left out and the first starts.
-                Every personality=user boot: one.";
+                Every personality=user boot: one. Control: the second's start refused: its line, its end, and
+                the first goes on (lo1-ctlfurther).";
             attribute :>> parent = "H.DEV.18";
             attribute :>> unit = ("partition_start::make", "partition_start::Made::finish", "partition_start::start_all");
         }
@@ -4627,8 +4629,8 @@ package FerrixObjectRequirements {
             attribute :>> unit = ("discovery::devmgr::drivers_job", "discovery::devmgr::devmgr_job");
         }
         requirement <'L.object.345'> aMachineTooSmallIsRefusedByName : ItemLowLevel {
-            attribute :>> statement = "Where the machine's own partition asks for the rest of the memory, a machine whose
-                arena for it is under the figure of mm::seal::arena_needed for linuxd's root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
+            attribute :>> statement = "A machine whose arena for its own partition, in the promise of the rest of the memory or of the
+                figure asked for, is under the figure of mm::seal::arena_needed for linuxd's root shall be refused before linuxd runs, with FX-0955 and a line that says the machine is too small for
                 kernel_memory=retyped. So shall, before its image is loaded, a machine whose free frames beyond the
                 watermark and the promises outstanding are fewer than the image's file of the first partition the manager asks for
                 fills and its first promise: the frames asked for, or an eighth of those free where it asks for the rest. A
@@ -4641,13 +4643,15 @@ package FerrixObjectRequirements {
                 it and 128 frames. The 384 and the 128 are chosen, not measured (docs/microkernel/K16.md §4.7): a program
                 that wants more gets the out-of-memory answer. Its controls, the rounding of the small arena's figure
                 changed and the archive beside the root not counted, FIRED; and test-init's image, release and stripped, on a
-                128 MiB machine reads the line and ends with FX-0955 on x86_64; AArch64's
+                128 MiB machine reads the line and ends with FX-0955 on x86_64, as does test-partitions' image whose
+                row for the machine's partition asks for 16 MiB, where one of 512 runs; AArch64's
                 smaller archive is let through there, and no row on it is refused. The second
                 refusal: test-minimal's image on a 12 MiB machine reads its line and ends the same. Without it, 14 and 15 MiB
                 loaded the image and ended the servers beside linuxd for want of memory, seen on development boots
                 (docs/microkernel/FIRST-PROCESS.md §3.5).";
             attribute :>> parent = "H.MEM.32";
-            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "partition_start::promise_first");
+            attribute :>> unit = ("mm::seal::arena_refused", "mm::seal::arena_needed", "partition_start::promise_first",
+                "partition_start::arena_of");
             attribute :>> scope = "kernel_memory=retyped";
         }
         requirement <'L.object.348'> theDriversHoldOnePromise : ItemLowLevel {

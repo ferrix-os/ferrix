@@ -5983,6 +5983,41 @@ pub(crate) fn test_partition_too_large(
     Ok(())
 }
 
+/// The machine's own partition with a figure of frames where memory is promised: the promise is
+/// that, its arena seven eighths of it, and one that would not hold its root stops the boot.
+/// Verifies: `L.object.345`
+pub(crate) fn test_machines_figure(
+    arch: Arch,
+    image: &Path,
+    kernel: &Path,
+    args: &Args,
+    (figure, holds): (u64, bool),
+) -> Result<()> {
+    let arena = figure - figure / 8;
+    if !holds {
+        let why = format!("an arena of {arena} frames is under the");
+        return test_description_stops(arch, image, kernel, args, &why);
+    }
+    let watched = watch(
+        arch,
+        image,
+        kernel,
+        args,
+        "partition-row: the first still runs",
+    )?;
+    let promised = format!("linuxd   promised {figure} frames, its arena {arena}");
+    if !matches!(watched.verdict, Verdict::Reached)
+        || !watched.lines.iter().any(|line| line.contains(&promised))
+    {
+        return Err(Error::new(format!(
+            "{arch}: the machine's own partition did not run with `{promised}`.\n  Serial output is in {}",
+            watched.log.display()
+        )));
+    }
+    println!("  {arch}: the machine's own partition ran in its row's {figure} frames");
+    Ok(())
+}
+
 /// Verifies: `L.object.440`, `L.object.442`
 /// For the manager's `L.object.445` (docs/microkernel/BOOT-AUTHORITY.md section 7).
 pub(crate) fn test_partitions(
@@ -6057,6 +6092,13 @@ pub(crate) fn test_partitions(
     if !second_dies && at("partition-row: the second runs programs: forked").is_none() {
         return Err(Error::new(format!(
             "{arch}: the second partition ran no program.\n  Serial output is in {log}"
+        )));
+    }
+    // Each driver has who serves its device, beside two partitions too.
+    let started = |line: &&String| line.contains("devmgr ") && line.ends_with(" started, 0 failed");
+    if !watched.lines.iter().any(|line| started(&line)) {
+        return Err(Error::new(format!(
+            "{arch}: a driver did not start beside two partitions, or none was said.\n  Serial output is in {log}"
         )));
     }
     println!(

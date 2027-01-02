@@ -183,6 +183,10 @@ pub const ROLE_MACHINE: u32 = 6;
 /// partition (`ferrix_native_abi::asked::MOST`).
 pub const MAX_FURTHER: usize = 3;
 
+/// The most network ends `netd` takes beside the machine's own partition's: each further Linux
+/// partition's and each unit's (`ferrix_native_abi::declared::NETD_FURTHER_ENDS`).
+pub const NET_ENDS_MOST: usize = 7;
+
 /// A channel message's most handles.
 const MANAGER_MOST_HANDLES: usize = 64;
 
@@ -226,6 +230,13 @@ fn text(field: &[u8]) -> Option<&[u8]> {
     let end = field.iter().position(|&byte| byte == 0)?;
     let (name, padding) = field.split_at(end);
     padding.iter().all(|&byte| byte == 0).then_some(name)
+}
+
+/// `field`, a file's path in the archive, as [`text`] has it and of printable bytes alone: the
+/// kernel says paths in lines of its own, and takes none with another byte
+/// (`ferrix_native_abi::asked`).
+fn path_in(field: &[u8]) -> Option<&[u8]> {
+    text(field).filter(|path| path.iter().all(u8::is_ascii_graphic))
 }
 
 /// Whether every byte of `bytes` is zero.
@@ -331,7 +342,9 @@ impl<'a> Description<'a> {
         // What the kernel answers the manager with in one message: the images but those of the
         // partitions it makes itself, the files handed on, and the channel ends.
         let images = count - machines - of(ROLE_LINUX) + handed;
-        if 2 * servers + images + nets > MANAGER_MOST_HANDLES {
+        if 2 * servers + images + nets > MANAGER_MOST_HANDLES
+            || of(ROLE_LINUX) + nets > NET_ENDS_MOST
+        {
             return Err(Malformed::TooMany);
         }
         Ok(description)
@@ -502,7 +515,7 @@ fn check_handed(part: &[u8], handed: usize) -> Result<(), Malformed> {
     for index in 0..MAX_HANDED {
         let at = HANDED_AT + index * HANDED_BYTES;
         let one = part.get(at..at + HANDED_BYTES).unwrap_or(&[]);
-        let path = text(one.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
+        let path = path_in(one.get(..64).unwrap_or(&[])).ok_or(Malformed::Text)?;
         if index >= handed {
             if !zero(one) {
                 return Err(Malformed::Service);
@@ -628,7 +641,7 @@ impl<'a> Partition<'a> {
 
     fn check_common(&self) -> Result<(), Malformed> {
         if text(self.bytes.get(..32).unwrap_or(&[])).is_none()
-            || text(self.bytes.get(64..128).unwrap_or(&[])).is_none()
+            || path_in(self.bytes.get(64..128).unwrap_or(&[])).is_none()
         {
             return Err(Malformed::Text);
         }

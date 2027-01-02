@@ -33,6 +33,8 @@ static NODES: SpinLock<Vec<Arc<DeviceNode>>> = SpinLock::new(Vec::new());
 static HANDED: SpinLock<Option<Handle>> = SpinLock::new(None);
 static MESSAGES: AtomicU32 = AtomicU32::new(0);
 static REPORTED: AtomicBool = AtomicBool::new(false);
+/// Whether `devmgr`'s channel closed: no REPORT comes after that.
+static CLOSED: AtomicBool = AtomicBool::new(false);
 static REPORTED_QUEUE: WaitQueue = WaitQueue::new();
 /// How long a restart waits out a dead driver's claim.
 const STILL_CLAIMED_NANOS: u64 = 2_000_000_000;
@@ -270,6 +272,8 @@ fn serve_messages(handle: usize) {
         }
         let Ok(got) = channel.read(&mut bytes, &mut handles) else {
             crate::println!("  devmgr   its channel closed");
+            CLOSED.store(true, Ordering::Release);
+            REPORTED_QUEUE.wake_all();
             return;
         };
         if got.handles != 0 {
@@ -320,8 +324,10 @@ pub fn tell_devmgr(bytes: &[u8]) -> bool {
     channel.write(bytes).is_ok()
 }
 
+/// Wait until `devmgr` has reported, cannot any more, or `deadline` passes. Whether it did.
 pub fn wait_reported(deadline: u64) -> bool {
-    REPORTED_QUEUE.wait_until_deadline(|| REPORTED.load(Ordering::Acquire), deadline)
+    let over = || REPORTED.load(Ordering::Acquire) || CLOSED.load(Ordering::Acquire);
+    REPORTED_QUEUE.wait_until_deadline(over, deadline) && REPORTED.load(Ordering::Acquire)
 }
 
 /// A disk or a card a driver serves is up: devmgr may go on.

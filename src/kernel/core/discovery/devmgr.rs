@@ -335,7 +335,12 @@ fn watch_detached(process: Arc<dyn Host>, job: Arc<Job>) -> Result<(), &'static 
     }
     sched::spawn("devmgr watch", watch, 0, ferrix_sched::NICE_0_WEIGHT)
         .map(|_| ())
-        .map_err(|_| "no task to watch devmgr on")
+        .map_err(|_| {
+            // Kept there, it would hold its job's promise. Dropped with the lock let go.
+            let unwatched = WATCHED.lock().take();
+            drop(unwatched);
+            "no task to watch devmgr on"
+        })
 }
 
 /// What `devmgr` is started with: its own program, and every driver the

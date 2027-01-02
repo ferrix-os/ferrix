@@ -185,8 +185,8 @@
       "recursive": false
     },
     "partition_start.rs::start_all": {
-      "complexity": 21,
-      "lines": 77,
+      "complexity": 22,
+      "lines": 83,
       "recursive": false
     },
     "partition_start.rs::watch": {

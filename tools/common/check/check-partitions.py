@@ -37,6 +37,8 @@ LINK, MAX_LINKS, MAX_HANDED = 256, 32, 4
 ROLE_FILES, ROLE_LINUX, ROLE_SERVICE, ROLE_TPM, ROLE_MACHINE = 1, 2, 3, 5, 6
 # What one request to the kernel holds beside the machine's own partition.
 FURTHER_MOST = 3
+# netd's network ends beside the machine's own: each further partition's and each unit's.
+NET_ENDS_MOST = 7
 CHANNEL, NET, FILES, TPM, LOG = 1, 2, 3, 4, 5
 KIND_TPM = 3
 HANDED_DATA, HANDED_PUBLIC = 1, 2
@@ -67,6 +69,14 @@ def digest_of(root: str, path: str, what: str, problems: list[str]) -> bytes | N
     if not padded:
         padded = bytes(4096)
     return hashlib.sha256(struct.pack("<Q", len(padded)) + padded).digest()
+
+
+def path_in(field: bytes, what: str, problems: list[str]) -> str:
+    """A file's path in the archive: text, of printable bytes alone, which is all the kernel takes."""
+    path = text(field, what, problems)
+    if any(not 0x21 <= ord(letter) <= 0x7E for letter in path):
+        problems.append(f"{what}: {path!r} is a path of other than printable bytes")
+    return path
 
 
 def service(data: bytes, at: int, name: str, role: int, root: str, problems: list[str]) -> dict:
@@ -101,7 +111,7 @@ def service(data: bytes, at: int, name: str, role: int, root: str, problems: lis
             if one.strip(b"\0"):
                 problems.append(f"{name}: handed image {slot} past its count")
             continue
-        path = text(one[:64], f"{name}'s handed image {slot}", problems)
+        path = path_in(one[:64], f"{name}'s handed image {slot}", problems)
         flags, zero = struct.unpack_from("<II", one, 96)
         if not path:
             problems.append(f"{name}: handed image {slot} has no path")
@@ -308,7 +318,7 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
         at = rows_at + index * PARTITION
         name = text(data[at : at + 32], f"partition {index}'s name", problems)
         digest = data[at + 32 : at + 64]
-        image = text(data[at + 64 : at + 128], f"{name}'s image", problems)
+        image = path_in(data[at + 64 : at + 128], f"{name}'s image", problems)
         pages, _budget, _window, _restarts, used = struct.unpack_from("<QQQII", data, at + 128)
         role, reserved = struct.unpack_from("<II", data, at + 160)
         if role not in (0, 1, 2, 3, 5, 6):
@@ -401,6 +411,8 @@ def judge(data: bytes, root: str, memory_pages: int | None, read: dict | None = 
     images = count - machines - further
     if 2 * servers + images + handed + nets > 64:
         problems.append(f"{images} images and {handed} handed: more than one answer to the manager holds")
+    if further + nets > NET_ENDS_MOST:
+        problems.append(f"{further + nets} network ends beside the machine's own: netd takes {NET_ENDS_MOST}")
     if memory_pages is not None and reserve > memory_pages:
         problems.append(f"{reserve} pages reserved of {memory_pages}")
     return problems
@@ -676,6 +688,8 @@ PART1 = ROW1 + SERVICE_AT
 LINKS = HEADER + 3 * PARTITION
 PLANTS = [
     ("version 3", lambda d: put(d, 4, b"\x03\x00"), "version 3"),
+    ("a space in an image's path", lambda d: d.__setitem__(ROW1 + 64 + 4, 0x20), "a path of other than printable bytes"),
+    ("a control byte in a handed path", lambda d: d.__setitem__(PART1 + HANDED_AT + 3, 0x0A), "a path of other than printable bytes"),
     ("version 5", lambda d: put(d, 4, b"\x05\x00"), "version 5"),
     ("header reserved", lambda d: d.__setitem__(20, 1), "reserved bytes"),
     ("33 links", lambda d: put(d, 16, b"\x21\x00"), "33 links"),
@@ -789,6 +803,22 @@ LOG_PLANTS = [
     ("a log link elsewhere", lambda d: d.__setitem__(LOG_LINKS + 2, 1), "a log link to another row"),
     ("a log link's payload", lambda d: d.__setitem__(LOG_LINKS + 40, 1), "a log link with a payload"),
     ("two readers", lambda d: (d.__setitem__(LOG_LINKS + LINK + 4, 5), d.__setitem__(LOG_LINKS + LINK + 2, 1)), "a second reader"),
+]
+
+
+# As many network ends as netd takes: seven units with one each, and an eighth unit without.
+NET_SAMPLE = "".join(
+    f'[[partition]]\nname = "unit{n}"\nimage = "sbin/front"\nrole = "service"\napp = "a{n}"\nreserve_pages = 4\nlimit_bytes = 1048576\n'
+    for n in range(8)
+) + "".join(f'[[link]]\nfrom = "unit{n}"\nkind = "net"\nname = "net"\ntcp = [{100 + n}]\n' for n in range(7)) + """
+[[link]]
+from = "unit7"
+kind = "log"
+name = "log"
+"""
+NET_LINKS = HEADER + 8 * PARTITION
+NET_PLANTS = [
+    ("an eighth network end", lambda d: d.__setitem__(NET_LINKS + 7 * LINK + 4, 2), "8 network ends"),
 ]
 
 
@@ -958,11 +988,12 @@ def self_test() -> int:
         failed = planted(SAMPLE, PLANTS, root, "services") + planted(TPM_SAMPLE, TPM_PLANTS, root, "tpm")
         failed += planted(LOG_SAMPLE, LOG_PLANTS, root, "log")
         failed += planted(MACHINE_SAMPLE, MACHINE_PLANTS, root, "machine")
+        failed += planted(NET_SAMPLE, NET_PLANTS, root, "nets")
         failed += policy_plants(root)
         failed += rendering_plants(root)
         if failed:
             return 1
-        count = len(PLANTS) + len(TPM_PLANTS) + len(LOG_PLANTS) + len(MACHINE_PLANTS)
+        count = len(PLANTS) + len(TPM_PLANTS) + len(LOG_PLANTS) + len(MACHINE_PLANTS) + len(NET_PLANTS)
         policed_count = len(POLICY_PLANTS) + 4
         print(
             f"check-partitions: self-test passed: the generator's samples are accepted and {count} plants are refused; "

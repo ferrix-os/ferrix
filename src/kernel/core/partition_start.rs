@@ -284,22 +284,31 @@ fn the_rest(name: Name<'_>, job: &Arc<Job>, archive_len: u64) -> Result<u64, &'s
     // partition's expense (the arena's page tables, the region and the start page, the kernel
     // heap of its objects), so that the arena, given whole, leaves room for them. Not measured:
     // an eighth is the conservative side of what they take.
-    let arena = Reservations::arena_frames(promised);
-    let needed = mm::seal::arena_needed(archive_len);
-    println!("  {name} promised {promised} frames, its arena {arena}, {needed} needed");
+    let arena = arena_of(name, promised, archive_len);
     if crate::checks::run()
         && let Some(check) = PROMISE_CHECK.get()
     {
         check(job, mm::with_initrd(|_| ()).is_some(), (admitted, arena));
     }
+    Ok(arena)
+}
+
+/// The arena in a promise of `promised` frames, the rest's or a row's figure, and the stop where
+/// it would not hold the machine's root and programs (L.object.345).
+#[cfg(ferrix_kernel_memory = "retyped")]
+fn arena_of(name: Name<'_>, promised: u64, archive_len: u64) -> u64 {
+    let arena = Reservations::arena_frames(promised);
+    let needed = mm::seal::arena_needed(archive_len);
+    println!("  {name} promised {promised} frames, its arena {arena}, {needed} needed");
     if mm::seal::arena_refused(arena, archive_len) {
         crate::panic::fatal!(
             crate::panic::catalog::RETYPED,
             "the machine is too small for kernel_memory=retyped: an arena of {arena} frames is \
-             under the {needed} its partition's root and programs need"
+             under the {needed} its partition's root and programs need: too little memory, or \
+             too small a figure in its row"
         );
     }
-    Ok(arena)
+    arena
 }
 
 /// The arena of the rest where nothing is promised (L.object.431): `serves`, whether a file
@@ -498,6 +507,10 @@ fn start_all(ask: &Ask<'_>, served: Served) -> Result<(), &'static str> {
         0 => the_rest(first.name, &first.job, archive.1)?,
         #[cfg(not(ferrix_kernel_memory = "retyped"))]
         0 => the_rest(served.files.is_some(), served.beside, archive.1),
+        // The figure is the promise, and the arena what the rest's would be of it.
+        #[cfg(ferrix_kernel_memory = "retyped")]
+        figure => arena_of(first.name, figure, archive.1),
+        #[cfg(not(ferrix_kernel_memory = "retyped"))]
         figure => figure,
     };
     // The machine's own ends and its console.
@@ -550,7 +563,11 @@ fn start_all(ask: &Ask<'_>, served: Served) -> Result<(), &'static str> {
     }
     first.start()?;
     for other in others.iter().flatten() {
-        let _ = other.start().inspect_err(|why| left_out(other.name, why));
+        let _ = other.start().inspect_err(|why| {
+            left_out(other.name, why);
+            // Ended, so that its watch does not wait for ever.
+            other.host.kill(job::KILLED_STATUS);
+        });
     }
     what_was_asked(first.ended());
     Ok(())

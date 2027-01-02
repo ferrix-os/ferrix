@@ -572,13 +572,12 @@ const NATIVE_END: &[u8] = b"sbin/.native-end";
 /// and its safety partitions never start (L.object.437).
 fn as_it_was_built(found: bool) -> Result<(), &'static str> {
     let said = crate::mm::with_initrd(|archive| {
-        ferrix_cpio::file_named(archive, NATIVE_END)?
-            .first()
-            .copied()
+        // An empty one says neither.
+        ferrix_cpio::file_named(archive, NATIVE_END).map(|said| said.first().copied())
     });
     match said.flatten() {
         None => println!("  partmgr  the image does not say whether it has a description"),
-        Some(said) if (said == b'd') != found => {
+        Some(said) if said != Some(if found { b'd' } else { b'n' }) => {
             return Err("the image's description is not as its builder says");
         }
         _ => {}

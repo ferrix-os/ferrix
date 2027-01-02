@@ -218,10 +218,9 @@ line which of the two it was. `gen-partitions.py`, `check-partitions.py` and the
   file, and the file itself is measured by nobody, as before (Y.2). Since the description is in PCR 9, a machine with keys sealed
   to it needs its approval again, as at any update of it. A builder that strips programs strips this one, since there is no
   digest to hold.
-* **Owed: a row with a figure under `kernel_memory=retyped`** (ledger 12911, X1). Nothing holds the figure against what the
-  root needs: L.object.345's check is made of the rest alone, so one too small runs out while the root is unpacked. The
-  figure is the promise and the arena at once, without the eighth `the_rest` leaves for the kernel's own objects. No boot with a figure has
-  run under `retyped`; one under `user` has (`test-first-processes`). Until that is closed every row a build writes says 0.
+* **A row with a figure under `kernel_memory=retyped`** (ledger 12911, X1; closed 2027-01-02). The figure is the promise, and the arena
+  seven eighths of it, as of the rest: the eighth is for what the kernel makes at the partition's expense. An arena that would not hold
+  the root and its programs stops the boot by name, FX-0955 (L.object.345). `test-partitions` under `max` boots a figure that holds and one that does not.
 
 **FP.14.** The customer decided on 2026-10-13 that the manager and the loader library are required and `rt` certified
 (`MICROKERNEL.md` §6.3, `backlog/DECISIONS.md`); F-132 owes the evidence. Step 2b enters the manager in `certification-item.json`, at level none, and

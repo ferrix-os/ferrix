@@ -2509,6 +2509,8 @@ pub static RETYPED: Explanation = Explanation {
     causes: &[
         "The machine is too small for this profile: its memory is under the minimum \
          `docs/microkernel/K16.md` states for each architecture.",
+        "The description's row for the machine's own partition says a figure of frames too small \
+         for its root.",
         "The promise was taken before the initramfs came back, or short of what was free: \
          `partition_start::start_all`'s order changed.",
         "The arena was sized from something other than the promise.",

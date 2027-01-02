@@ -59,6 +59,9 @@ fn put(page: &mut [u8; PAGE_BYTES], at: usize, bytes: &[u8]) -> Option<()> {
     Some(())
 }
 
+/// What a further partition's command line ends with, and its number of one digit.
+const WHICH: &[u8] = b" ferrix.partition=";
+
 /// The start page of Linux partition `index`, the machine's the first: the kernel's command
 /// line, and for the machine's the clock, the devices for its sysfs and the ports it leaves
 /// alone. A further one's command line says which it is.
@@ -68,8 +71,6 @@ fn boot_page(
     ports: &[u8; RESERVED_BYTES],
     index: usize,
 ) -> Option<()> {
-    /// What a further partition's command line ends with, and its number.
-    const WHICH: &[u8] = b" ferrix.partition=";
     page.fill(0);
     let line = said.line.len();
     let (mut whole, mut facts, mut wall_clock) = (line, said.facts, said.wall_clock);
@@ -145,11 +146,25 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
         ));
     }
 
-    let further = || {
+    let linux = || {
         description
             .partitions()
             .filter(|partition| partition.role() == ROLE_LINUX)
     };
+    let too_long = |name| {
+        say(format_args!(
+            "{}: not asked for: the command line, {} bytes, leaves no room in its start page",
+            text(name),
+            said.line.len()
+        ));
+    };
+    // A further partition's line is longer than the machine's, and as long as any other's: they
+    // are left out together, and the machine goes on without them.
+    let fits = said.line.len() + WHICH.len() < COMMAND_LINE_MOST;
+    if !fits {
+        linux().for_each(|partition| too_long(partition.name()));
+    }
+    let further = || linux().filter(|_| fits);
     let count = 1 + further().count();
     // A root kept in memory is built once, and its archive then let go; with another partition
     // beside it, that one goes on holding it.
@@ -170,7 +185,9 @@ pub(crate) fn ask(channel: &Channel<Kernel>, description: &Description<'_>) -> R
         },
         text(image)
     ));
-    boot_page(page, &said, &ports, 0).ok_or(Step::Line)?;
+    boot_page(page, &said, &ports, 0)
+        .ok_or(Step::Line)
+        .inspect_err(|_| too_long(image))?;
     let machines = Asked {
         image,
         frames,

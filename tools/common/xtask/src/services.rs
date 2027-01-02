@@ -49,8 +49,7 @@ pub(crate) fn tpm_link_name(slot: u8) -> String {
 }
 
 /// The machine's own partition (`docs/microkernel/FIRST-PROCESS.md` §3.6): Linux, and all the
-/// memory that is left. Not a figure of frames until the kernel holds one against what the
-/// root needs (ledger 12911, X1).
+/// memory that is left.
 pub(crate) const MACHINE_ROW: &str = "[[partition]]\nname = \"linuxd\"\nimage = \"sbin/linuxd\"\nrole = \"machine\"\n\
 reserve_pages = 0\n\n";
 

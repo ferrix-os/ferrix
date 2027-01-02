@@ -919,11 +919,13 @@ fn test_partitions(args: &Args) -> Result<()> {
             .map_err(|e| Error::new(e.to_string()))?;
         std::fs::write(image_dir.join("dies"), &dies.bytes)
             .map_err(|e| Error::new(e.to_string()))?;
+        // With the file server where the kernel has no file system of its own: every disk's
+        // driver opens its ring on that.
+        let platform = crate::services::platform_rows(&root, &natives)?;
         for (image, ends) in [("sbin/linuxd", false), ("sbin/dies", true)] {
             // Beside the machine's own by its row; the two cases below have it by default.
             let row = format!(
-                "{}[[partition]]\nname = \"second\"\nimage = \"{image}\"\nrole = \"linux\"\nreserve_pages = 40000\n",
-                crate::services::MACHINE_ROW
+                "{platform}[[partition]]\nname = \"second\"\nimage = \"{image}\"\nrole = \"linux\"\nreserve_pages = 40000\n"
             );
             let mut carried = crate::shell::lift_carried(&busybox)?;
             carried.push(described(&root, &row)?);
@@ -947,6 +949,17 @@ fn test_partitions(args: &Args) -> Result<()> {
             let initramfs = initramfs::build(None, &natives, None, &carried)?;
             let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
             qemu::test_partition_too_large(arch, &image, &kernel, args)?;
+            // The machine's own with a figure, held to what its root needs as the rest is
+            // (L.object.345): 512 MiB, and 16.
+            for (figure, holds) in [(131_072, true), (4_096, false)] {
+                let row =
+                    platform.replace("reserve_pages = 0", &format!("reserve_pages = {figure}"));
+                let mut carried = crate::shell::lift_carried(&busybox)?;
+                carried.push(described(&root, &row)?);
+                let initramfs = initramfs::build(None, &natives, None, &carried)?;
+                let image = fat::write_image_with(arch, &loader, &kernel, &initramfs, None)?;
+                qemu::test_machines_figure(arch, &image, &kernel, args, (figure, holds))?;
+            }
         }
         // The other way round (ledger 6226 N.8): what the first's death costs is shown. Its
         // `linuxd` ends at once, the second a real one, and the machine ends with it.

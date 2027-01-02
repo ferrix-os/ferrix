@@ -1454,7 +1454,7 @@ fn serve(
                 say(
                     Level::Notice,
                     format_args!(
-                        "devmgr   the other end of its channel is closed: it listens no more"
+                        "devmgr   no more requests come by its channel: it listens no more"
                     ),
                 );
             }
@@ -1809,13 +1809,24 @@ fn take_usb(
 /// nothing or what this one would have: reading is idempotent.
 ///
 /// Answers whether there is anyone to hear further: `false` once the other end is closed,
-/// which a wait on it would answer at once, each time it is asked (ledger 12913, A6).
+/// which a wait on it would answer at once, each time it is asked (ledger 12913, A6), and once
+/// what it holds is no request. After that no PUBLISHED is heard either, so a driver started
+/// later counts as one that did not publish.
 fn take_requests(channel: &Channel<Kernel>, inbox: &mut Inbox) -> bool {
     loop {
         let mut short = [0_u8; SHORT_BYTES];
         let got = match channel.read(&mut short, &mut []) {
             Ok(got) => got,
-            Err(why) => return !matches!(why, ReadError::Failed(Error::PeerClosed)),
+            Err(ReadError::Failed(why)) => return why != Error::PeerClosed,
+            // No request is this long or has a handle. It stays queued and would wake `serve`
+            // again at once, for ever.
+            Err(ReadError::TooSmall { .. }) => {
+                say(
+                    Level::Err,
+                    format_args!("devmgr   what its channel holds is no request"),
+                );
+                return false;
+            }
         };
         if let Ok(request @ (Message::Bind { .. } | Message::Unbind { .. })) =
             Message::decode(short.get(..got.bytes).unwrap_or(&[]))

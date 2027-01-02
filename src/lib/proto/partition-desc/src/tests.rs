@@ -412,6 +412,60 @@ fn at_most_three_further_partitions() {
     assert_eq!(with(4), Some(Malformed::Role));
 }
 
+/// For the manager's L.object.387 (docs/microkernel/BOOT-AUTHORITY.md section 7).
+#[test]
+fn no_more_network_ends_than_netd_takes() {
+    assert_eq!(
+        NET_ENDS_MOST,
+        ferrix_native_abi::declared::NETD_FURTHER_ENDS
+    );
+    // `units` units with a network link each, and `further` Linux partitions.
+    let with = |units: u16, further: u16| {
+        let mut bytes = file(units + further);
+        for index in 0..usize::from(units + further) {
+            let at = row_at(index);
+            if index >= usize::from(units) {
+                bytes[at + 128] = 9;
+                bytes[at + 160] = 2;
+                continue;
+            }
+            bytes[at + 160] = 3;
+            bytes[at + SERVICE_AT] = b'a' + index as u8;
+            bytes[at + SERVICE_AT + 32] = 1;
+        }
+        bytes[16] = units as u8;
+        for unit in 0..units {
+            let first = 61_000 + 10 * unit;
+            bytes.extend_from_slice(&net(unit, 100 + unit, (first, first + 1)));
+        }
+        Description::parse(&bytes).err()
+    };
+    assert_eq!(with(7, 0), None);
+    assert_eq!(with(5, 2), None);
+    assert_eq!(with(8, 0), Some(Malformed::TooMany));
+    assert_eq!(with(5, 3), Some(Malformed::TooMany));
+}
+
+/// For the manager's L.object.387 (docs/microkernel/BOOT-AUTHORITY.md section 7).
+#[test]
+fn a_path_is_of_printable_bytes_alone() {
+    for byte in [b' ', b'\n', 0x7f, 0x80] {
+        refused(
+            &[],
+            |bytes| bytes[row_at(1) + 64 + 1] = byte,
+            Malformed::Text,
+        );
+        refused(
+            &[],
+            |bytes| {
+                hand(bytes, 1, 0, b"lib/work", 1, 0);
+                bytes[row_at(1) + SERVICE_AT + HANDED_AT + 1] = byte;
+            },
+            Malformed::Text,
+        );
+    }
+}
+
 /// `file_2(links)` with `change` made, which must be refused as `why`.
 fn refused(links: &[[u8; LINK_BYTES]], change: impl Fn(&mut Vec<u8>), why: Malformed) {
     let mut bytes = file_2(links);
